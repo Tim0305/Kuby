@@ -1,0 +1,8 @@
+# Igual que esp_sr_16.csv, pero sin OTA: app0 y app1 se juntan en una sola app de 6 MB.
+# La particion "model" (voz) queda en la misma direccion 0xC10000.
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,       0x9000,   0x5000,
+app0,     app,  factory,  0x10000, 0x600000,
+spiffs,   data, spiffs,  0x610000, 0x600000,
+model,    data, spiffs,  0xC10000, 0x3E0000,
+coredump, data, coredump,0xFF0000,  0x10000,
