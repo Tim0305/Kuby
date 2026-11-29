@@ -3,33 +3,31 @@
 #include <Arduino.h>
 
 // -----------------------------------------------------------------------------
-// Todas las peticiones al backend. Las respuestas llegan a acceso.cpp con
-// receiveAccessResponse(), receiveAvailableHours() y receiveReservationResponse().
+// Todas las peticiones al backend.
+// get...Request:  pide datos al backend.
+// send...Request: envia datos al backend.
 //
-// USE_FAKE_BACKEND (config.h):
-//   true  -> respuestas fijas (hardcoded) para probar en local, sin backend.
-//   false -> peticiones reales por MQTT.
+// POR AHORA las respuestas estan escritas a mano (hardcoded) para probar en
+// local. Despues se cambia el cuerpo de cada funcion por la logica de MQTT.
 // -----------------------------------------------------------------------------
 
-// Resultado de una peticion. Si no llega respuesta a tiempo, acceso.cpp lo
-// maneja con ACCESS_RESPONSE_TIMEOUT_MS.
+// Resultado de una peticion.
 enum class RequestResult
 {
     APPROVED,     // "true" / "ok"
     DENIED,       // "false" / "denegado" (o cualquier otro texto)
-    SERVER_ERROR, // "error": el backend fallo (por ejemplo, la base de datos)
+    SERVER_ERROR, // "error": el backend fallo
 };
 
-// Convierte el texto de la respuesta del backend en un RequestResult.
+// Convierte el texto que responde el backend en un RequestResult.
 RequestResult parseRequestResult(const String &value);
 
-void updateRequests(); // Llamar en loop(): entrega las respuestas simuladas
+// Cada peticion devuelve false si no se pudo enviar. La respuesta llega a
+// acceso.cpp con receiveAccessResponse(), receiveAvailableHours() o
+// receiveReservationResponse().
+bool getAccessRequest(const String &uid);                  // Cubiculo reservado: puede entrar?
+bool getAvailableHoursRequest(const String &uid);          // Horas libres desde ahora
+bool sendReservationRequest(const String &uid, int hours); // Crear la reservacion
 
-// Devuelven false si no se pudo enviar la peticion.
-bool sendAccessRequest(const String &uid);                 // Cubiculo reservado
-bool sendHoursRequest(const String &uid);                  // Horas disponibles
-bool sendReservationRequest(const String &uid, int hours); // Crear reservacion
-
-// La llama conexion_mqtt.cpp con cada mensaje que llega (sin el prefijo
-// "kuby/<id>/"). Devuelve true si era la respuesta de una peticion.
-bool receiveRequestResponse(const String &topic, const String &value);
+// Telemetria: temperatura y humedad.
+void sendReadingRequest(float temperature, float humidity);

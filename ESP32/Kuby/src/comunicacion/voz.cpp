@@ -5,24 +5,83 @@
 #include "voz.h"
 #include "comandos_voz.h"
 #include "actuadores/cortina.h"
-#include "pins.h"
 #include "actuadores/tira_led.h"
+#include "Kuby.h"
+#include "pins.h"
 
 static const uint32_t SAMPLE_RATE = 16000;
 
 static I2SClass microphone;
 static sr_cmd_t srCommands[NUM_VOICE_COMMANDS];
 
-// ESP_SR corre en otra tarea. Aqui solo se guarda el comando y loop() lo ejecuta.
+static bool voiceReady = false; // ESP_SR arranco bien
+static bool paused = false;     // true: no escucha (cubiculo no ocupado)
+
+// ESP_SR corre en otra tarea. El callback solo guarda lo que paso y
+// updateVoiceCommands() lo procesa en loop().
+static volatile bool wakeWordHeard = false;
+static volatile bool commandTimeout = false;
 static volatile int pendingCommand = 0; // 0 = ninguno
 
-static void onVoiceRecognized(sr_event_t event, int commandId, int phraseId)
+static void onVoiceEvent(sr_event_t event, int commandId, int phraseId)
 {
-    if (event == SR_EVENT_COMMAND)
+    if (event == SR_EVENT_WAKEWORD)
+        wakeWordHeard = true;
+    else if (event == SR_EVENT_COMMAND)
         pendingCommand = commandId;
+    else if (event == SR_EVENT_TIMEOUT)
+        commandTimeout = true;
+}
 
-    // Seguir escuchando despues de cada comando o tiempo de espera.
-    ESP_SR.setMode(SR_MODE_COMMAND);
+static void clearEvents()
+{
+    wakeWordHeard = false;
+    commandTimeout = false;
+    pendingCommand = 0;
+}
+
+static void executeVoiceCommand(int id)
+{
+    if (id < 1 || id > NUM_VOICE_COMMANDS)
+        return;
+
+    const VoiceCommand &command = VOICE_COMMANDS[id - 1];
+    Serial.printf("Voz: \"%s\"\n", command.phrase);
+
+    if (command.action == VOICE_BRIGHTNESS)
+        setStripBrightness(command.value);
+    else if (command.action == VOICE_CURTAIN)
+        moveCurtain(command.value);
+}
+
+// Termina de escuchar comandos y vuelve a esperar "Hi ESP".
+static void stopListening()
+{
+    ESP_SR.setMode(SR_MODE_WAKEWORD);
+    stopListeningAnimation();
+    Serial.println("Voz: esperando \"Hi ESP\"");
+}
+
+// La voz solo funciona con el cubiculo ocupado.
+static void updatePause()
+{
+    bool occupied = (kuby.status == KubyStatus::OCCUPIED);
+
+    if (occupied && paused)
+    {
+        clearEvents();
+        ESP_SR.setMode(SR_MODE_WAKEWORD);
+        ESP_SR.resume();
+        paused = false;
+        Serial.println("Voz: activada, esperando \"Hi ESP\"");
+    }
+    else if (!occupied && !paused)
+    {
+        ESP_SR.pause();
+        stopListeningAnimation();
+        paused = true;
+        Serial.println("Voz: en pausa (cubiculo no ocupado)");
+    }
 }
 
 void initVoiceCommands()
@@ -58,31 +117,49 @@ void initVoiceCommands()
         return;
     }
 
-    ESP_SR.onEvent(onVoiceRecognized);
-    if (!ESP_SR.begin(microphone, srCommands, NUM_VOICE_COMMANDS, SR_CHANNELS_MONO, SR_MODE_COMMAND, "M"))
+    ESP_SR.onEvent(onVoiceEvent);
+    if (!ESP_SR.begin(microphone, srCommands, NUM_VOICE_COMMANDS, SR_CHANNELS_MONO, SR_MODE_WAKEWORD, "M"))
     {
         Serial.println("Voz: no se pudo iniciar ESP_SR");
         return;
     }
 
+    voiceReady = true;
     Serial.println("Comandos de voz     [Listo]");
+    // updateVoiceCommands() la pone en pausa si el cubiculo no esta ocupado.
 }
 
 void updateVoiceCommands()
 {
+    if (!voiceReady)
+        return;
+
+    updatePause();
+    if (paused)
+        return;
+
+    // "Hi ESP": empezar a escuchar comandos
+    if (wakeWordHeard)
+    {
+        wakeWordHeard = false;
+        ESP_SR.setMode(SR_MODE_COMMAND);
+        startListeningAnimation();
+        Serial.println("Voz: escuchando comandos...");
+    }
+
+    // Comando reconocido: ejecutarlo y seguir escuchando hasta el timeout
     int id = pendingCommand;
-    if (id == 0)
-        return;
-    pendingCommand = 0;
+    if (id != 0)
+    {
+        pendingCommand = 0;
+        ESP_SR.setMode(SR_MODE_COMMAND);
+        executeVoiceCommand(id);
+    }
 
-    if (id < 1 || id > NUM_VOICE_COMMANDS)
-        return;
-
-    const VoiceCommand &command = VOICE_COMMANDS[id - 1];
-    Serial.printf("Voz: \"%s\"\n", command.phrase);
-
-    if (command.action == VOICE_BRIGHTNESS)
-        setStripBrightness(command.value);
-    else if (command.action == VOICE_CURTAIN)
-        moveCurtain(command.value);
+    // ~6 s sin comandos: volver a esperar "Hi ESP"
+    if (commandTimeout)
+    {
+        commandTimeout = false;
+        stopListening();
+    }
 }

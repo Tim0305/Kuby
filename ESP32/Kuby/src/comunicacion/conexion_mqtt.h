@@ -10,7 +10,7 @@ void updateMqtt(); // Llamar en loop(): reconecta y recibe mensajes
 
 bool isMqttConnected();
 bool isTimeToSendReading(); // true cuando toca enviar la telemetria
-void publishReading(float temperature, float humidity);
 
 // Publica en "kuby/<id>/<topicName>". Devuelve false si MQTT esta desconectado.
+// Para cuando peticiones.cpp use MQTT.
 bool publishMessage(const char *topicName, const String &message);
