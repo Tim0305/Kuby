@@ -6,16 +6,21 @@
 
 static Adafruit_PN532 nfc(PN532_IRQ_PIN, PN532_RESET_PIN, &Wire);
 static bool readerReady = false;
-
+static bool cardWaiting = false; // El PN532 ya tiene una tarjeta lista para leer
 static String lastUid = "";
 static unsigned long lastUidTime = 0;
 
 // Le pide al PN532 que busque una tarjeta. Cuando la encuentre, bajara el pin IRQ.
 // Si no hay tarjeta cerca, la biblioteca espera ~100 ms; solo pasa al iniciar y
 // despues de leer cada tarjeta, no en cada vuelta de loop().
+//
+// Si la tarjeta sigue sobre el lector, el PN532 la detecta durante esa espera y
+// la funcion devuelve true. En ese caso el pin IRQ ya no baja (la biblioteca ya
+// leyo el aviso), asi que se guarda en cardWaiting para leerla en readCard().
+// Sin esto, la respuesta se queda sin leer y el lector deja de detectar tarjetas.
 static void startSearch()
 {
-    nfc.startPassiveTargetIDDetection(PN532_MIFARE_ISO14443A);
+    cardWaiting = nfc.startPassiveTargetIDDetection(PN532_MIFARE_ISO14443A);
 }
 
 void initNfcReader()
@@ -38,11 +43,11 @@ void initNfcReader()
 
 bool readCard(String &uid)
 {
-    // IRQ en HIGH: el PN532 sigue buscando, no hay tarjeta.
-    if (!readerReady || digitalRead(PN532_IRQ_PIN) == HIGH)
+    // IRQ en HIGH y nada pendiente: el PN532 sigue buscando, no hay tarjeta.
+    if (!readerReady || (!cardWaiting && digitalRead(PN532_IRQ_PIN) == HIGH))
         return false;
 
-    // IRQ en LOW: hay una tarjeta. Leer su UID y volver a buscar.
+    // Hay una tarjeta. Leer su UID y volver a buscar.
     uint8_t bytes[7];
     uint8_t length = 0;
     bool found = nfc.readDetectedPassiveTargetID(bytes, &length);
@@ -59,8 +64,8 @@ bool readCard(String &uid)
         uid += hex;
     }
 
-    // Ignorar la misma tarjeta si se queda cerca del lector.
-    if (uid == lastUid && millis() - lastUidTime < SAME_CARD_IGNORE_TIME_MS)
+    // Ignorar la misma tarjeta si sigue sobre el lector
+    if (uid == lastUid && millis() - lastUidTime < CARD_REMOVED_TIME_MS)
     {
         lastUidTime = millis();
         return false;
