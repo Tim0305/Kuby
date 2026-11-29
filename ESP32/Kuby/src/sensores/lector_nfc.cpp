@@ -1,0 +1,73 @@
+#include <Wire.h>
+#include <Adafruit_PN532.h>
+#include "lector_nfc.h"
+#include "config.h"
+#include "pins.h"
+
+static Adafruit_PN532 nfc(PN532_IRQ_PIN, PN532_RESET_PIN, &Wire);
+static bool readerReady = false;
+
+static String lastUid = "";
+static unsigned long lastUidTime = 0;
+
+// Le pide al PN532 que busque una tarjeta. Cuando la encuentre, bajara el pin IRQ.
+// Si no hay tarjeta cerca, la biblioteca espera ~100 ms; solo pasa al iniciar y
+// despues de leer cada tarjeta, no en cada vuelta de loop().
+static void startSearch()
+{
+    nfc.startPassiveTargetIDDetection(PN532_MIFARE_ISO14443A);
+}
+
+void initNfcReader()
+{
+    pinMode(PN532_IRQ_PIN, INPUT_PULLUP);
+    Wire.begin(PN532_SDA_PIN, PN532_SCL_PIN, 100000);
+    nfc.begin();
+
+    if (!nfc.getFirmwareVersion())
+    {
+        Serial.println("NFC: el PN532 no responde, revisa la conexion");
+        return;
+    }
+
+    nfc.SAMConfig();
+    startSearch();
+    readerReady = true;
+    Serial.println("NFC [Listo]");
+}
+
+bool readCard(String &uid)
+{
+    // IRQ en HIGH: el PN532 sigue buscando, no hay tarjeta.
+    if (!readerReady || digitalRead(PN532_IRQ_PIN) == HIGH)
+        return false;
+
+    // IRQ en LOW: hay una tarjeta. Leer su UID y volver a buscar.
+    uint8_t bytes[7];
+    uint8_t length = 0;
+    bool found = nfc.readDetectedPassiveTargetID(bytes, &length);
+    startSearch();
+    if (!found)
+        return false;
+
+    // Convertir el UID a texto, por ejemplo "04A1B2C3"
+    uid = "";
+    for (uint8_t i = 0; i < length; i++)
+    {
+        char hex[3];
+        sprintf(hex, "%02X", bytes[i]);
+        uid += hex;
+    }
+
+    // Ignorar la misma tarjeta si se queda cerca del lector.
+    if (uid == lastUid && millis() - lastUidTime < SAME_CARD_IGNORE_TIME_MS)
+    {
+        lastUidTime = millis();
+        return false;
+    }
+
+    lastUid = uid;
+    lastUidTime = millis();
+    Serial.println("NFC: tarjeta " + uid);
+    return true;
+}
