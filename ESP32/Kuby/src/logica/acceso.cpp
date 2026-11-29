@@ -51,32 +51,31 @@ static bool isWaitingResponse()
 }
 
 // Tarjeta nueva con el cubiculo reservado o disponible.
+// El estado se cambia ANTES de la peticion, porque la respuesta puede llegar
+// en ese mismo momento (por ejemplo, con las respuestas hardcoded).
 static void handleCard(const String &uid)
 {
+    requestTime = millis();
+
     if (kuby.status == KubyStatus::RESERVED)
     {
-        if (!sendAccessRequest(uid))
-        {
-            rejectAccess("no se pudo enviar la solicitud");
-            return;
-        }
         state = STATE_WAITING_ACCESS;
-        Serial.println("Acceso: solicitud enviada, esperando respuesta...");
+        Serial.println("Acceso: pidiendo acceso...");
+        if (!getAccessRequest(uid))
+            rejectAccess("no se pudo enviar la solicitud");
     }
     else
     {
-        if (!sendHoursRequest(uid))
-        {
-            showMessage("Sin conexion");
-            rejectAccess("no se pudo pedir las horas");
-            return;
-        }
         cardUid = uid;
         state = STATE_WAITING_HOURS;
         showMessage("Consultando...");
         Serial.println("Acceso: pidiendo horas disponibles...");
+        if (!getAvailableHoursRequest(uid))
+        {
+            showMessage("Sin conexion");
+            rejectAccess("no se pudo pedir las horas");
+        }
     }
-    requestTime = millis();
 }
 
 void updateAccess()
@@ -176,17 +175,17 @@ void confirmReservation(int hours)
     if (state != STATE_CHOOSING_HOURS)
         return;
 
-    if (!sendReservationRequest(cardUid, hours))
-    {
-        showMessage("Sin conexion");
-        rejectAccess("no se pudo enviar la reservacion");
-        return;
-    }
-
+    // Igual que en handleCard(): estado y mensaje antes de la peticion.
     state = STATE_WAITING_RESERVATION;
     requestTime = millis();
     showMessage("Reservando...");
     Serial.printf("Acceso: reservando %d h...\n", hours);
+
+    if (!sendReservationRequest(cardUid, hours))
+    {
+        showMessage("Sin conexion");
+        rejectAccess("no se pudo enviar la reservacion");
+    }
 }
 
 void cancelReservation()

@@ -1,5 +1,4 @@
 #include "comandos.h"
-#include "acceso.h"
 #include "actuadores/cortina.h"
 #include "actuadores/seguro.h"
 #include "Kuby.h"
@@ -63,19 +62,6 @@ void executeCommand(const String &name, const String &value)
             kuby.status = KubyStatus::AVAILABLE;
             Serial.println("Estado: disponible");
         }
-    }
-    // Solo para pruebas desde el monitor serial mientras el backend esta pendiente.
-    else if (name == "acceso")
-    {
-        receiveAccessResponse(parseRequestResult(value)); // "acceso ok" / "denegado" / "error"
-    }
-    else if (name == "horas")
-    {
-        receiveAvailableHours(value); // "horas 1 2 3"
-    }
-    else if (name == "reservacion")
-    {
-        receiveReservationResponse(parseRequestResult(value));
     }
     else
     {
