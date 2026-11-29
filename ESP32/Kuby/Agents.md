@@ -35,6 +35,8 @@ La documentacion completa para personas esta en `Readme.md`.
 6. Recibir comandos para el color RGB / brillo de la tira LED y el porcentaje de
    la cortina (motor a pasos).
 7. Comandos de voz definidos en un archivo `.h` aparte (`src/comandos_voz.h`).
+   Solo con el cubiculo `OCCUPIED`; palabra de activacion "Hi ESP" (fija del
+   modelo), animacion en la tira LED y varios comandos hasta el timeout.
 8. OLED + encoder (pruebas `display` + `encoder` = `menu`): con el cubiculo
    disponible, lista de horas -> Confirmar/Regresar -> crear reservacion. Se
    apaga tras 10 s sin usar el encoder y cancela la reservacion en curso.
@@ -54,10 +56,12 @@ La documentacion completa para personas esta en `Readme.md`.
   (variables `static` privadas).
 - `Kuby.h`: struct `Kuby` y la variable global `kuby` (declarada con `extern`
   en `Kuby.h`, creada una sola vez en `Kuby.cpp`) con todas las banderas y valores.
-- `comunicacion/peticiones.cpp`: todas las peticiones al backend
-  (`sendAccessRequest`, `sendHoursRequest`, `sendReservationRequest`). Con
-  `USE_FAKE_BACKEND = true` (config.h) responde datos fijos para probar en local;
-  con `false` usa MQTT. `conexion_mqtt.cpp` solo maneja la conexion y publica.
+- `comunicacion/peticiones.cpp`: todas las peticiones al backend. `get...Request`
+  pide datos (`getAccessRequest`, `getAvailableHoursRequest`) y `send...Request`
+  envia datos (`sendReservationRequest`, `sendReadingRequest`). Por ahora estan
+  hardcoded (sin MQTT) y responden al instante, por eso `acceso.cpp` cambia su
+  estado ANTES de llamarlas. Despues se cambia cada funcion por MQTT.
+  `conexion_mqtt.cpp` solo maneja la conexion, publica y recibe comandos.
 - `config.h`: constantes ajustables, incluidos Wi-Fi y MQTT (`WIFI_SSID`,
   `MQTT_HOST`, `MQTT_DEVICE_ID`...). Se sube a git con las contrasenas (proyecto escolar).
 - `comunicacion/topicos_mqtt.h`: nombres de los topicos MQTT.
@@ -77,13 +81,22 @@ que corresponda, llamar
   (en la raiz, junto a `platformio.ini`) da 6 MB a la app y deja `model` en
   `0xC10000`. Su nombre debe empezar con `esp_sr_16` para que PlatformIO cargue
   `srmodels.bin`.
-- El callback de ESP_SR corre en otra tarea: solo guarda el id del comando y
-  `updateVoiceCommands()` lo ejecuta en `loop()`.
+- El callback de ESP_SR corre en otra tarea: solo guarda el evento (wake word,
+  comando o timeout) y `updateVoiceCommands()` lo procesa en `loop()`, incluidos
+  los `ESP_SR.setMode()`, `pause()` y `resume()`.
+- La animacion de la tira (`startListeningAnimation()`) no toca `kuby`: al
+  terminar, `stopListeningAnimation()` vuelve a mostrar el color y brillo guardados.
+- No usar `ESP32Servo` en `[env:kuby]`: su driver MCPWM viejo choca con FastLED y
+  la ESP32 se reinicia al arrancar. El servo se mueve con `ledcAttach`/`ledcWrite`
+  (`SERVO_FREQUENCY`, `SERVO_RESOLUTION` y pulsos
+  `LOCK_SERVO_MIN_PULSE_US`-`LOCK_SERVO_MAX_PULSE_US`, todo en `config.h`).
 - La cortina da un paso por vuelta de `loop()` y apaga las bobinas al llegar.
 - El buzzer usa `tone()` con duracion (no bloquea) y `updateBuzzer()` toca el
   segundo pitido del rechazo con `millis()`. Unico `delay()`: 1.5 s en `setup()`.
 - NFC por IRQ (GPIO 16): `startPassiveTargetIDDetection()` y, cuando el pin baja,
   `readDetectedPassiveTargetID()`. No usar `readPassiveTargetID()` (bloquea).
+  Si `startPassiveTargetIDDetection()` devuelve true (la tarjeta seguia sobre el
+  lector), el IRQ ya no baja: `cardWaiting` obliga a leerla, o el lector se traba.
 - Tarjetas solo se procesan con el cubiculo disponible o reservado; con ocupado se
   descartan. Al aprobar el acceso o la reservacion: `status = OCCUPIED`.
 - `reservado true/false` se ignora con el cubiculo `OCCUPIED`.

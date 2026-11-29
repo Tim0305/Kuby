@@ -51,7 +51,7 @@ constexpr int LOCK_SERVO_MAX_PULSE_US = 2400;
 // Lector NFC
 // Mientras una tarjeta esta sobre el lector, el PN532 la detecta una y otra vez.
 // Se toma como retirada si no se ve durante este tiempo; antes se ignora.
-constexpr unsigned long CARD_REMOVED_TIME_MS = 1000;
+constexpr unsigned long CARD_REMOVED_TIME_MS = 3000;
 constexpr unsigned long ACCESS_RESPONSE_TIMEOUT_MS = 5000; // Tiempo maximo para cada respuesta del backend
 
 // Pantalla de reservacion

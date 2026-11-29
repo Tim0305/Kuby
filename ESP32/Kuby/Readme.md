@@ -8,14 +8,14 @@ camara, ver abajo).
 
 | Funcion | Comportamiento |
 | --- | --- |
-| Temperatura y humedad | El DHT11 se lee cada 2 s y la lectura se envia por MQTT **cada minuto**. |
+| Temperatura y humedad | El DHT11 se lee cada 2 s y `sendReadingRequest()` se llama **cada minuto**. Por ahora solo imprime la lectura en el monitor serial (hardcoded). |
 | Estado del cubiculo | `kuby.status` (`KubyStatus::AVAILABLE`, `RESERVED` u `OCCUPIED`). LED RGB **verde** = disponible, **rojo** = reservado u ocupado. |
 | Reservacion | El backend envia `reservado true` por MQTT: el estado pasa a `RESERVED` y se cierra el seguro. Si el cubiculo esta ocupado, se ignora. |
 | Tarjeta NFC | **Reservado:** se envia una solicitud de acceso con el UID; si se aprueba, pasa de reservado a **ocupado**. **Disponible:** se piden las horas libres y el usuario reserva en la OLED (ver "Reservar en el cubiculo"). **Ocupado:** las tarjetas se ignoran. |
 | Seguro (servo) | Candado del cubiculo. Se abre (180°) cuando el acceso o la reservacion se aprueban y el cubiculo pasa a **ocupado**. No se cierra solo: lo cierra una reservacion nueva (`reservado true`). |
 | Tira LED | Recibe color RGB y brillo (0-100 %) por MQTT o por voz. |
 | Cortina | El motor a pasos mueve la cortina a un porcentaje (0 % cerrada, 100 % abierta). |
-| Comandos de voz | Microfono INMP441 + ESP_SR, sin internet. Frases en `src/comandos_voz.h`. |
+| Comandos de voz | Microfono INMP441 + ESP_SR, sin internet. Solo con el cubiculo ocupado: se dice **"Hi ESP"**, la tira LED muestra una animacion y se pueden decir varios comandos. Frases en `src/comandos_voz.h`. |
 | Pantalla y encoder | Interfaz para reservar cuando el cubiculo esta disponible. Apagada hasta que se usa; se apaga tras 10 s sin usar el encoder. |
 | Buzzer | Un pitido = acceso aceptado, dos pitidos = rechazado. |
 
@@ -79,18 +79,18 @@ el backend.
 | `Kuby.h/.cpp` | Estado global del cubiculo: struct `Kuby` y variable `kuby` (`status`, lecturas, luz, cortina). |
 | `sensores/sensor_ambiente.h/.cpp` | DHT11: lee temperatura y humedad y las guarda en `kuby`. |
 | `actuadores/led_estado.h/.cpp` | LED RGB de estado (verde / rojo). |
-| `actuadores/tira_led.h/.cpp` | Tira WS2812 (FastLED): color y brillo. |
+| `actuadores/tira_led.h/.cpp` | Tira WS2812 (FastLED): color, brillo y animacion de "escuchando". |
 | `actuadores/cortina.h/.cpp` | Motor a pasos (un paso por vuelta de `loop()`). |
-| `actuadores/seguro.h/.cpp` | Servo del seguro (candado): `openLock()` / `closeLock()`. |
+| `actuadores/seguro.h/.cpp` | Servo del seguro (candado) con LEDC, sin biblioteca: `openLock()` / `closeLock()`. |
 | `actuadores/buzzer.h/.cpp` | Sonidos de aceptado / rechazado. Sin `delay()`: el segundo pitido lo toca `updateBuzzer()`. |
 | `sensores/lector_nfc.h/.cpp` | PN532 por I2C (`Wire`) con el pin IRQ: no bloquea `loop()`. Devuelve el UID en hexadecimal. |
 | `logica/acceso.h/.cpp` | Logica de la tarjeta: acceso con reservacion o reservar en el momento, y abrir el seguro. |
 | `comunicacion/conexion_mqtt.h/.cpp` | Wi-Fi, MQTT, publicaciones y suscripciones. `isTimeToSendReading()` decide cuando enviar la telemetria (cada `DHT_SEND_INTERVAL_MS`). |
-| `comunicacion/peticiones.h/.cpp` | **Todas las peticiones al backend** (acceso, horas disponibles, crear reservacion). Con `USE_FAKE_BACKEND = true` responde con datos fijos para probar en local. |
+| `comunicacion/peticiones.h/.cpp` | **Todas las peticiones al backend**: `getAccessRequest`, `getAvailableHoursRequest`, `sendReservationRequest`, `sendReadingRequest`. Por ahora con respuestas hardcoded. |
 | `comunicacion/topicos_mqtt.h` | Nombres de todos los topicos MQTT. |
 | `logica/comandos.h/.cpp` | Ejecuta comandos `<nombre> <valor>` que llegan por MQTT o por el monitor serial. |
 | `comandos_voz.h` | **Tabla de comandos de voz** (en la raiz de `src/`). |
-| `comunicacion/voz.h/.cpp` | Microfono INMP441 y ESP_SR. |
+| `comunicacion/voz.h/.cpp` | Microfono INMP441 y ESP_SR: palabra de activacion, comandos y pausa cuando el cubiculo no esta ocupado. |
 | `interfaz/menu.h/.cpp` | OLED SSD1306 (`Wire1`) y encoder: lista de horas, confirmacion y mensajes. |
 
 Otros archivos:
@@ -139,18 +139,21 @@ una reservacion desde `reservacion/solicitud`, no hace falta que envie
 
 ## Probar sin backend
 
-### Backend simulado (`USE_FAKE_BACKEND`)
+### Peticiones hardcoded
 
-En `src/config.h`, `USE_FAKE_BACKEND = true` hace que `comunicacion/peticiones.cpp`
-responda solo, despues de `FAKE_RESPONSE_DELAY_MS` (500 ms), sin Wi-Fi ni backend:
+Por ahora `comunicacion/peticiones.cpp` no usa MQTT: cada funcion responde con
+un valor fijo en el mismo momento, sin Wi-Fi ni backend.
 
-- Acceso (cubiculo reservado): aprobado.
-- Horas disponibles: `1 2 3`.
-- Crear reservacion: `ok`.
-- La tarjeta `FAKE_DENIED_CARD` (en `peticiones.cpp`) recibe `denegado` y
-  `FAKE_ERROR_CARD` recibe `error` en las tres. Cambiala por el UID de una tarjeta real para probar el rechazo.
+| Funcion | Tipo | Respuesta fija |
+| --- | --- | --- |
+| `getAccessRequest(uid)` | Pide si la tarjeta puede entrar (cubiculo reservado) | `RequestResult::APPROVED` |
+| `getAvailableHoursRequest(uid)` | Pide las horas libres | `"1 2 3"` |
+| `sendReservationRequest(uid, horas)` | Envia la reservacion | `RequestResult::APPROVED` |
+| `sendReadingRequest(temp, hum)` | Envia la telemetria | Solo la imprime |
 
-Con `USE_FAKE_BACKEND = false` las peticiones se envian por MQTT.
+Para probar otros casos, cambia el valor fijo de la funcion (`DENIED`,
+`SERVER_ERROR`, `"denegado"`, `"error"` o `""`). Cada funcion tiene un comentario
+con el topico MQTT que debe usar cuando se cambie por la logica real.
 
 ### Monitor serial
 
@@ -166,14 +169,7 @@ rgb 0 0 255         -> tira LED azul
 brillo 50           -> tira LED al 50 %
 cortina 100         -> abre la cortina
 niveles 75 20       -> luz 75 %, cortina 20 %
-acceso ok           -> simula la respuesta de acceso (ok / denegado / error)
-horas 1 2 3         -> simula la lista de horas disponibles
-reservacion ok      -> simula la respuesta de la reservacion (ok / denegado / error)
 ```
-
-Con `USE_FAKE_BACKEND = false`, las solicitudes necesitan MQTT conectado. Una vez
-enviada, hay 5 s para escribir la respuesta simulada (`acceso`, `horas` o
-`reservacion`).
 
 ## Comandos de voz
 
@@ -196,6 +192,26 @@ Estan en `src/comandos_voz.h`. Para agregar uno, agrega una linea a la tabla:
 
 Las frases deben estar en ingles (modelo MultiNet de ESP_SR). Si falta PSRAM o la
 particion `model`, la voz se desactiva y lo demas sigue funcionando.
+
+### Como se usa
+
+1. La voz **solo funciona con el cubiculo `OCCUPIED`**. En los otros estados
+   ESP_SR esta en pausa (`ESP_SR.pause()`) y no escucha.
+2. Se dice la palabra de activacion **"Hi ESP"**. Es fija: viene en el modelo
+   `wn9_hiesp` de `srmodels.bin` y no se puede cambiar desde `comandos_voz.h`
+   (una palabra propia necesita un modelo entrenado por Espressif).
+3. La tira LED muestra una animacion "escuchando" (estilo Alexa): fondo azul
+   tenue y un punto cian que va y viene (`LISTENING_FRAME_MS`,
+   `LISTENING_BRIGHTNESS` en `config.h`).
+4. Se pueden decir **varios comandos seguidos** sin repetir "Hi ESP". Despues de
+   cada comando se sigue escuchando.
+5. Tras ~6 s sin reconocer un comando (timeout de 5.76 s de ESP_SR), la
+   animacion termina, la tira regresa al color y brillo configurados y se vuelve
+   a esperar "Hi ESP".
+
+Mientras dura la animacion, los cambios de luz (por voz o MQTT) se guardan y se
+ven al terminar. Por ejemplo, "Turn off the light" apaga la tira cuando termina
+la animacion. La cortina si se mueve de inmediato.
 
 ## Reservar en el cubiculo (OLED + encoder)
 
@@ -229,6 +245,9 @@ reservacion se cancela. Mientras el usuario elige, no se leen otras tarjetas.
   esta conectado, no se detecta ninguna tarjeta. Las tarjetas que llegan con el
   cubiculo ocupado o con una reservacion en curso se leen y se descartan, para
   que no se procesen despues.
+- **Misma tarjeta:** mientras una tarjeta esta sobre el lector, el PN532 la
+  detecta una y otra vez; se ignora hasta que deja de verse durante
+  `CARD_REMOVED_TIME_MS` (1 s). Para volver a usarla hay que retirarla un momento.
 - **I2C:** el PN532 usa `Wire` (GPIO 18/17) y la OLED usa `Wire1` (GPIO 47/2),
   asi no chocan.
 - **Camara:** no se incluye. Sus pines (`test/camara/camera_pins.h`) chocan con el
@@ -245,6 +264,11 @@ reservacion se cancela. Mientras el usuario elige, no se leen otras tarjetas.
 - `build_flags` agrega `-I src` (ademas de los flags de `env:esp32n16r8`).
   Como `src_dir = .`, PlatformIO no busca headers en `src/`; con esto los
   modulos se incluyen como `#include "actuadores/seguro.h"`.
+- Se quito `ESP32Servo` (el servo se mueve con LEDC en `actuadores/seguro.cpp`).
+  ESP32Servo usa el driver MCPWM viejo de ESP-IDF y FastLED 3.10.10 usa el nuevo;
+  juntos, la ESP32 se reinicia al arrancar con
+  `mcpwm(legacy): CONFLICT! driver_ng is not allowed to be used with the legacy driver`.
+  `test/servo` sigue usando ESP32Servo porque ahi no hay FastLED.
 - Bibliotecas: se agregaron `ESP32Encoder`, el driver de la OLED SSD1306 y
   `PubSubClient`; se quito `ESP32RotaryEncoder` (no se usaba; el menu usa
   `ESP32Encoder`, igual que `test/menu`).
