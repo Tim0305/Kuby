@@ -43,14 +43,13 @@ void loop()
 {
     // Comunicacion
     updateMqtt();
-    updateRequests();
     readSerialCommands();
     updateVoiceCommands();
 
     // Sensores
     updateEnvironmentSensor();
     if (isTimeToSendReading())
-        publishReading(kuby.temperature, kuby.humidity);
+        sendReadingRequest(kuby.temperature, kuby.humidity);
 
     // Acceso con tarjeta NFC
     updateAccess();
@@ -58,6 +57,7 @@ void loop()
     // Actuadores
     updateStatusLed();
     updateCurtain();
+    updateLedStrip();
     updateBuzzer();
 
     // Pantalla y encoder
