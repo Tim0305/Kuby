@@ -6,13 +6,9 @@
 
 #include <Arduino.h>
 
-// Wi-Fi y MQTT: copia include/MqttConfig.example.h a include/MqttConfig.h
-// y llena los datos reales. MqttConfig.h no se sube a git.
-#if __has_include("MqttConfig.h")
-#include "MqttConfig.h"
-#else
-#include "MqttConfig.example.h"
-#endif
+// Wi-Fi. Si WIFI_SSID esta vacio, el cubiculo funciona sin red.
+constexpr char WIFI_SSID[] = "";
+constexpr char WIFI_PASSWORD[] = "";
 
 // Buzzer
 constexpr int ACCEPTED_TONE_HZ = 2000;
@@ -47,7 +43,17 @@ constexpr unsigned long ACCESS_RESPONSE_TIMEOUT_MS = 5000; // Tiempo maximo para
 
 // Pantalla de reservacion
 constexpr unsigned long SCREEN_IDLE_TIMEOUT_MS = 10000; // Se apaga tras 10 s sin usar el encoder
-constexpr int MAX_HOUR_OPTIONS = 8;                     // Maximo de opciones de horas en la lista
+constexpr int MAX_HOUR_OPTIONS = 3;                     // Maximo de opciones de horas en la lista
+
+// Peticiones al backend
+constexpr bool USE_FAKE_BACKEND = true;
+constexpr unsigned long FAKE_RESPONSE_DELAY_MS = 500; // Simula la espera de la red
 
 // MQTT
+// Todos los topicos empiezan con "kuby/<MQTT_DEVICE_ID>/".
+constexpr char MQTT_DEVICE_ID[] = "kuby-1";
+constexpr char MQTT_HOST[] = "192.168.1.100"; // IP del broker
+constexpr uint16_t MQTT_PORT = 1884;
+constexpr char MQTT_USER[] = "kuby-1";
+constexpr char MQTT_PASSWORD[] = "";
 constexpr unsigned long MQTT_RETRY_INTERVAL_MS = 5000;
