@@ -11,7 +11,6 @@ import {
   PulseIcon,
   UsersIcon,
   ListChecksIcon,
-  QrCodeIcon,
   UserIcon
 } from "@phosphor-icons/react"
 import {
@@ -61,7 +60,6 @@ function Navigation({
         { title: "Resumen", href: "#overview", icon: HouseIcon },
         { title: "Cubículos", href: "#spaces", icon: SquaresFourIcon },
         { title: "Reservaciones", href: "#reservations", icon: CalendarIcon },
-        { title: "Check-in", href: "#check-in-settings", icon: QrCodeIcon },
         { title: "Usuarios", href: "#users", icon: UsersIcon }
       ]
     : [
@@ -83,7 +81,9 @@ function Navigation({
             <SidebarMenuButton
               render={<a href={admin ? "/admin" : "/"} />}
               tooltip="Kuby"
-              className="h-12 px-2">
+              className="h-12 px-2 group-data-[collapsible=icon]:h-11 group-data-[collapsible=icon]:p-0"
+            >
+              <SquaresFourIcon className="size-5 text-brand-icon" />
               <img
                 src="/assets/LogoKuby.png"
                 alt="Kuby"

@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react"
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import {
+  Button,
   Card,
   CardContent,
   CardHeader,
@@ -17,7 +18,7 @@ import {
   ChartTooltip,
   ChartTooltipContent
 } from "@/components/ui/chart"
-import { getReadings, getSensorState } from "@/lib/api"
+import { getDeviceState, getReadings, getSensorState, sendLevels } from "@/lib/api"
 import type { Espacio, Sensor } from "@/lib/api"
 import { useRemote } from "@/hooks/use-remote"
 import { Choice, LocalTime, RemoteState, Section } from "@/features/shared"
@@ -38,7 +39,73 @@ function readingValue(sensor: Sensor, value: number) {
     : `${formatNumber(Number(value), { maximumFractionDigits: 1 })} ${sensorLabels[sensor].unit}`
 }
 
-function SensorDetails({ spaceId }: { spaceId: number }) {
+function DeviceControls({ spaceId }: { spaceId: number }) {
+  const loadDevice = useCallback(
+    (signal: AbortSignal) => getDeviceState(spaceId, signal),
+    [spaceId]
+  )
+  const dispositivo = useRemote(loadDevice, 5_000)
+  const [niveles, setNiveles] = useState({ luz: 0, cortina: 0 })
+  const [enviando, setEnviando] = useState(false)
+  const [mensaje, setMensaje] = useState("")
+
+  async function enviar() {
+    setEnviando(true)
+    setMensaje("")
+    try {
+      await sendLevels(spaceId, niveles)
+      setMensaje("Orden publicada por MQTT. Comprueba el resultado en el ESP32.")
+    } catch (error) {
+      setMensaje(error instanceof Error ? error.message : "No se pudo enviar la orden.")
+      dispositivo.reload()
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  if (!dispositivo.data?.configurado) return <RemoteState {...dispositivo} />
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Luz y cortina</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <RemoteState {...dispositivo} />
+        <form className="space-y-4" onSubmit={(event) => {
+          event.preventDefault()
+          void enviar()
+        }}>
+          {(["luz", "cortina"] as const).map((campo) => (
+            <label key={campo} className="grid gap-2 text-sm">
+              <span>{campo === "luz" ? "Luz" : "Cortina"} {niveles[campo]} %</span>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={niveles[campo]}
+                onChange={(event) => {
+                  const valor = Number(event.currentTarget.value)
+                  setNiveles((prev) => ({ ...prev, [campo]: valor }))
+                }}
+                className="w-full accent-primary"
+              />
+            </label>
+          ))}
+          <Button type="submit" disabled={enviando || !dispositivo.data.brokerConectado}>
+            {enviando ? "Enviando…" : "Enviar niveles"}
+          </Button>
+        </form>
+        {!dispositivo.data.brokerConectado && (
+          <p className="text-sm text-muted-foreground">El backend está desconectado del broker MQTT.</p>
+        )}
+        {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function SensorDetails({ spaceId, admin }: { spaceId: number; admin: boolean }) {
   const [sensor, setSensor] = useState<Sensor>("temperatura")
   const loadState = useCallback(
     (signal: AbortSignal) => getSensorState(spaceId, signal),
@@ -57,6 +124,7 @@ function SensorDetails({ spaceId }: { spaceId: number }) {
     : []
   return (
     <div className="space-y-4">
+      {admin && <DeviceControls spaceId={spaceId} />}
       <RemoteState {...state} />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3 xl:gap-4">
         {sensors.map((sensor) => {
@@ -196,7 +264,7 @@ function SensorDetails({ spaceId }: { spaceId: number }) {
   )
 }
 
-export function Sensors({ spaces }: { spaces: Espacio[] }) {
+export function Sensors({ spaces, admin }: { spaces: Espacio[]; admin: boolean }) {
   const [selected, setSelected] = useState("")
   const spaceId = spaces.some((space) => String(space.id_espacio) === selected)
     ? Number(selected)
@@ -223,7 +291,7 @@ export function Sensors({ spaces }: { spaces: Espacio[] }) {
       }
     >
       {spaceId ? (
-        <SensorDetails key={spaceId} spaceId={spaceId} />
+        <SensorDetails key={spaceId} spaceId={spaceId} admin={admin} />
       ) : (
         <Card>
           <CardContent className="py-6 text-sm text-muted-foreground">
