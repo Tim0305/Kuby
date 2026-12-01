@@ -4,13 +4,13 @@ Hardware: ESP32-S3-CAM N16R8 (16 MB flash, 8 MB PSRAM).
 
 Esta es una prueba manual de hardware ubicada en `test/microfono/`.
 Se compila y carga con el entorno `microfono` usando `pio run`, sin un
-framework de pruebas unitarias. El entorno `esp32dev` compila solo `src/`.
+framework de pruebas unitarias. El entorno `kuby` compila el programa integrado de `src/`.
 
 | INMP441 | ESP32-S3 |
 | --- | --- |
-| SCK | GPIO 42 |
-| WS | GPIO 41 |
-| SD | GPIO 47 |
+| SCK | GPIO 13 |
+| WS | GPIO 12 |
+| SD | GPIO 11 |
 | VDD | 3.3 V |
 | GND | GND |
 | L/R | GND (canal izquierdo) |
@@ -38,7 +38,7 @@ La tabla de particiones cambia; respalda datos anteriores de flash si los tienes
 ## Uso
 
 En VS Code usa **PROJECT TASKS > microfono > General > Upload** y luego
-**Monitor**. El entorno predeterminado del proyecto es `microfono`.
+**Monitor**. Selecciona explícitamente `microfono` para esta prueba.
 Los mensajes de la aplicacion usan `Serial.print()` y `Serial.println()`.
 La comunicacion se inicializa con `Serial.begin(115200)` y usa el USB nativo
 del ESP32-S3, habilitado en `platformio.ini`.
@@ -71,6 +71,6 @@ cargar. Las frases deben estar en ingles; sus fonemas se generan localmente.
 
 Si no inicia, revisa los mensajes de PSRAM, I2S y del modelo. Usa alimentacion de
 3.3 V para el INMP441 y tierra comun. No inicies la camara ni otros perifericos
-que utilicen los GPIO 41, 42 o 47 mientras funciona este programa.
+que utilicen los GPIO 11, 12 o 13 mientras funciona este programa.
 
 Referencia: [ejemplo oficial ESP_SR de Espressif](https://github.com/espressif/arduino-esp32/tree/master/libraries/ESP_SR/examples/Basic).
