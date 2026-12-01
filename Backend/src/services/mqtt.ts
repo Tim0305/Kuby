@@ -2,6 +2,9 @@ import { connect } from "mqtt";
 import { pool } from "../db.js";
 import { LecturaHumedadDto, LecturaTemperaturaDto } from "../dto/lecturas.dto.js";
 import { validarAcceso } from "./accesos.js";
+import type { RowDataPacket } from "mysql2";
+import { actualizarEstadosVencidos } from "./reservaciones.js";
+import { consultarHoras, reservarDesdeNodo } from "./reservas_nodo.js";
 
 function iniciarMqtt() {
   const url = process.env.MQTT_URL;
@@ -22,36 +25,96 @@ function iniciarMqtt() {
   const prefijo = `kuby/${id}`;
   const telemetria = `${prefijo}/telemetria`;
   const solicitud = `${prefijo}/auth/solicitud`;
+  const horas = `${prefijo}/disponibilidad/solicitud`;
+  const reserva = `${prefijo}/reservacion/solicitud`;
+  const estadoSolicitado = `${prefijo}/estado/solicitud`;
+  const suscripciones = [telemetria, solicitud, horas, reserva, estadoSolicitado];
   const cliente = connect(url, { username, password, queueQoSZero: false, resubscribe: false });
   let listo = false;
+  let estadoAnterior = "";
+  let sincronizando = false;
+  const respuestas = new Map<string, { mensaje: string; resultado: Promise<string>; vence: number }>();
+
+  async function sincronizarEstado(forzar = false) {
+    if (!listo || !cliente.connected || sincronizando) return;
+    sincronizando = true;
+    try {
+      await actualizarEstadosVencidos();
+      const [filas] = await pool.query<RowDataPacket[]>(
+        `SELECT estado_reservacion FROM reservaciones
+         WHERE id_espacio = ? AND estado_reservacion IN ('creada','activa')
+           AND fecha_hora_inicio <= ? AND fecha_hora_fin > ?
+         ORDER BY estado_reservacion = 'activa' DESC LIMIT 1`,
+        [espacio, new Date(), new Date()],
+      );
+      const estado = filas[0]?.estado_reservacion ?? "disponible";
+      if (!forzar && estado === estadoAnterior) return;
+      if (estado === "creada") {
+        await cliente.publishAsync(`${prefijo}/estado`, "disponible");
+        await cliente.publishAsync(`${prefijo}/reservado`, "true");
+      } else {
+        await cliente.publishAsync(`${prefijo}/estado`, estado === "activa" ? "ocupado" : "disponible");
+        await cliente.publishAsync(`${prefijo}/reservado`, "false");
+      }
+      estadoAnterior = estado;
+    } catch (error) {
+      console.error("MQTT: no se pudo sincronizar el cubículo", error);
+    } finally {
+      sincronizando = false;
+    }
+  }
 
   cliente.on("connect", () => {
-    cliente.subscribe([telemetria, solicitud], (error, temas) => {
-      listo = !error && !!temas && temas.length === 2 && temas.every(({ qos }) => qos === 0);
-      if (listo) console.log(`MQTT conectado para ${id} (cubículo ${espacio})`);
+    cliente.subscribe(suscripciones, (error, temas) => {
+      listo = !error && !!temas && temas.length === suscripciones.length && temas.every(({ qos }) => qos === 0);
+      if (listo) {
+        console.log(`MQTT conectado para ${id} (cubículo ${espacio})`);
+        void sincronizarEstado(true);
+      }
       else console.error("MQTT: no se pudo suscribir a telemetría y solicitudes RFID");
     });
   });
   cliente.on("close", () => { listo = false; });
   cliente.on("error", (error) => console.error("MQTT:", error.message));
+  setInterval(() => { void sincronizarEstado(); }, 5000).unref();
   cliente.on("message", async (tema, datos, paquete) => {
     if (paquete.retain || datos.length > 128) return;
 
-    if (tema === solicitud) {
-      const mensaje = /^([a-f0-9]{16}) ([A-Za-z0-9._:-]{1,64})$/.exec(datos.toString());
+    if (tema === estadoSolicitado) {
+      await sincronizarEstado(true);
+      return;
+    }
+    if ([solicitud, horas, reserva].includes(tema)) {
+      const mensaje = /^([a-f0-9]{16}) ([A-Za-z0-9._:-]{1,64})(?: ([1-3]))?$/.exec(datos.toString());
       if (!mensaje) return;
-      const [, idSolicitud, credencial] = mensaje;
-      let resultado = "error";
-      try {
-        const acceso = await validarAcceso({ id_espacio: espacio, metodo: "rfid", credencial });
-        if (acceso) resultado = acceso.acceso ? "ok" : "denegado";
-        else console.error("MQTT: el cubículo configurado no existe");
-      } catch (error) {
-        console.error("MQTT: no se pudo validar el acceso", error instanceof Error ? error.name : "");
+      const [, idSolicitud, credencial, duracion] = mensaje;
+      if ((tema === reserva) !== !!duracion) return;
+      const clave = `${tema}/${idSolicitud}`;
+      const texto = datos.toString();
+      for (const [key, valor] of respuestas) {
+        if (valor.vence < Date.now()) respuestas.delete(key);
       }
-      cliente.publish(`${prefijo}/auth/respuesta/${idSolicitud}`, resultado, (error) => {
+      if (!respuestas.has(clave)) {
+        const resultado = (async () => {
+          if (tema === horas) return consultarHoras(espacio, credencial);
+          if (tema === reserva) return reservarDesdeNodo(espacio, credencial, Number(duracion));
+          const acceso = await validarAcceso({ id_espacio: espacio, metodo: "rfid", credencial });
+          return acceso ? (acceso.acceso ? "ok" : "denegado") : "error";
+        })().catch(error => {
+          console.error("MQTT: no se pudo atender la solicitud", error);
+          return "error";
+        });
+        respuestas.set(clave, { mensaje: texto, resultado, vence: Date.now() + 60000 });
+        if (respuestas.size > 500) respuestas.delete(respuestas.keys().next().value!);
+      }
+      const respuesta = respuestas.get(clave)!;
+      let resultado = "error";
+      if (respuesta.mensaje === texto) resultado = await respuesta.resultado;
+      const tipo = tema === horas ? "disponibilidad" : tema === reserva ? "reservacion" : "auth";
+      cliente.publish(`${prefijo}/${tipo}/respuesta/${idSolicitud}`, resultado, (error) => {
         if (error) console.error("MQTT: no se pudo responder al ESP32");
       });
+      await sincronizarEstado();
       return;
     }
 

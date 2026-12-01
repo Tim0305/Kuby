@@ -1,7 +1,15 @@
-# Migraciones
+# Base de datos de Kuby V2
 
-Para una instalación nueva, importa `kuby_db.sql` y después aplica `migrations/001_check_in.sql` una sola vez. Para una instalación existente, aplica solo la migración pendiente, con el backend detenido. MySQL/MariaDB puede confirmar cada DDL por separado; no vuelvas a ejecutar un archivo parcialmente aplicado sin revisar qué pasos terminaron.
+`kuby_db.sql` es el volcado de Kuby V2. Contiene el esquema, los roles, los datos del equipo y los disparadores del superadministrador. Los disparadores limitan el sistema a una cuenta `superadmin` y protegen esa cuenta frente a baja, eliminación y cambios de rol.
 
-La migración agrega `espacios.token_check_in`, rellena todos los cubículos existentes y exige valores únicos de 36 caracteres no nulos. Agrega `reservaciones.check_in_en` como fecha nullable, preservando los datos históricos. Crea la fila única de `configuracion_check_in` con 0 minutos antes y 10 después; ambos campos aceptan enteros de 0 a 180.
+Para una instalación local, crea una base vacía en phpMyAdmin, selecciónala e importa `kuby_db.sql`. Usa el nombre elegido en `DB_NAME` del backend. Si ya existe una base de otra versión, usa un nombre distinto para la prueba. El volcado incluye hashes de contraseñas, identificadores de credenciales y registros de uso. Antes de compartirlo fuera del equipo, revisa qué datos necesitan los destinatarios.
 
-Los QR de cubículos nuevos se asignan al crearlos. No cambies los identificadores de cubículos existentes: los códigos impresos dependen de ellos. No hay migraciones automáticas al arrancar el backend.
+| Tablas | Función |
+| --- | --- |
+| `usuarios`, `roles` | Perfiles, estado de cuenta y permisos. |
+| `espacios`, `reservaciones` | Cubículos y horarios reservados. |
+| `credenciales_rfid`, `credenciales_qr`, `historial_accesos` | Credenciales y resultados de entrada. |
+| `lecturas_temperatura`, `lecturas_humedad`, `lecturas_proximidad` | Historial de sensores por cubículo. |
+| `preferencias_usuario` | Datos de preferencias definidos por el esquema. |
+
+MQTT reutiliza estas tablas. `MQTT_SPACE_ID` indica el `id_espacio` al que se asignan las lecturas y solicitudes RFID del ESP32. Los pasos de arranque y prueba están en el [README general](../../README.md).

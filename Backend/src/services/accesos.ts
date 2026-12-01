@@ -2,6 +2,7 @@ import type { ResultSetHeader, RowDataPacket } from "mysql2";
 import { pool } from "../db.js";
 import type { ValidarAccesoDto } from "../dto/accesos.dto.js";
 import { actualizarEstadosVencidos } from "./reservaciones.js";
+import { buscarTarjeta } from "./cubiculo.js";
 
 // Los nombres de tabla y columna salen de este mapa, nunca del cliente
 const CREDENCIALES = {
@@ -14,6 +15,7 @@ type Decision = {
   motivo: string | null;
   id_usuario: number | null;
   id_reservacion: number | null;
+  activar: boolean; // true: la reservación pasa de 'creada' a 'activa'
 };
 
 function denegar(
@@ -21,23 +23,32 @@ function denegar(
   id_usuario: number | null = null,
   id_reservacion: number | null = null
 ): Decision {
-  return { resultado: "denegado", motivo, id_usuario, id_reservacion };
+  return { resultado: "denegado", motivo, id_usuario, id_reservacion, activar: false };
+}
+
+async function consultarCredencial(datos: ValidarAccesoDto) {
+  const conn = await pool.getConnection();
+  try {
+    if (datos.metodo === "rfid") return await buscarTarjeta(datos.credencial, conn);
+    const c = CREDENCIALES[datos.metodo];
+    const [filas] = await conn.query<RowDataPacket[]>(
+      `SELECT cr.id_usuario, cr.activa, u.estatus
+       FROM \`${c.tabla}\` cr LEFT JOIN usuarios u ON u.id_usuario = cr.id_usuario
+       WHERE cr.\`${c.columna}\` = ?`,
+      [datos.credencial],
+    );
+    return filas[0];
+  } finally {
+    conn.release();
+  }
 }
 
 async function decidir(
   datos: ValidarAccesoDto,
-  estadoEspacio: string
+  estadoEspacio: string,
+  ahora: Date
 ): Promise<Decision> {
-  const c = CREDENCIALES[datos.metodo];
-
-  const [creds] = await pool.query<RowDataPacket[]>(
-    `SELECT cr.id_usuario, cr.activa, u.estatus
-     FROM \`${c.tabla}\` cr
-     LEFT JOIN usuarios u ON u.id_usuario = cr.id_usuario
-     WHERE cr.\`${c.columna}\` = ?`,
-    [datos.credencial]
-  );
-  const cred = creds[0];
+  const cred = await consultarCredencial(datos);
   if (!cred || cred.id_usuario === null) return denegar("credencial_invalida");
 
   const id_usuario: number = cred.id_usuario;
@@ -51,19 +62,17 @@ async function decidir(
      FROM reservaciones
      WHERE id_usuario = ? AND id_espacio = ?
        AND estado_reservacion IN ('creada', 'activa')
-       AND fecha_hora_inicio <= NOW(3) AND fecha_hora_fin > NOW(3)
+       AND fecha_hora_inicio <= ? AND fecha_hora_fin > ?
      ORDER BY fecha_hora_inicio DESC LIMIT 1`,
-    [id_usuario, datos.id_espacio]
+    [id_usuario, datos.id_espacio, ahora, ahora]
   );
   if (vigentes[0]) {
-    if (vigentes[0].estado_reservacion === "creada") {
-      return denegar("check_in_requerido", id_usuario, vigentes[0].id_reservacion);
-    }
     return {
       resultado: "permitido",
       motivo: null,
       id_usuario,
       id_reservacion: vigentes[0].id_reservacion,
+      activar: vigentes[0].estado_reservacion === "creada",
     };
   }
 
@@ -71,9 +80,9 @@ async function decidir(
   const [liberadas] = await pool.query<RowDataPacket[]>(
     `SELECT id_reservacion FROM reservaciones
      WHERE id_usuario = ? AND id_espacio = ? AND estado_reservacion = 'liberada'
-       AND fecha_hora_inicio <= NOW(3) AND fecha_hora_fin > NOW(3)
+       AND fecha_hora_inicio <= ? AND fecha_hora_fin > ?
      LIMIT 1`,
-    [id_usuario, datos.id_espacio]
+    [id_usuario, datos.id_espacio, ahora, ahora]
   );
   if (liberadas[0]) {
     return denegar("reservacion_liberada", id_usuario, liberadas[0].id_reservacion);
@@ -92,7 +101,7 @@ export async function validarAcceso(datos: ValidarAccesoDto) {
   }
 
   await actualizarEstadosVencidos();
-  const decision = await decidir(datos, espacios[0].estado_espacio);
+  const decision = await decidir(datos, espacios[0].estado_espacio, new Date());
 
   const conn = await pool.getConnection();
   try {
@@ -110,6 +119,13 @@ export async function validarAcceso(datos: ValidarAccesoDto) {
         decision.id_reservacion,
       ]
     );
+    if (decision.activar) {
+      await conn.query(
+        `UPDATE reservaciones SET estado_reservacion = 'activa'
+         WHERE id_reservacion = ? AND estado_reservacion = 'creada'`,
+        [decision.id_reservacion]
+      );
+    }
     await conn.commit();
 
     return {

@@ -7,16 +7,17 @@ API REST de Kuby: usuarios, cubículos, reservaciones, historial de accesos y le
 
 ## Inicio rápido
 
+La [guía completa de Kuby](../README.md) incluye la instalación de MySQL, MQTT en Raspberry Pi, el frontend y el firmware.
+
 ### Requisitos
 - Node.js (versión LTS reciente).
 - MySQL o MariaDB. XAMPP sirve (su "MySQL" es MariaDB).
 
 ### Pasos
-1. Crear la base `kuby_db` e importar `kuby_db.sql`.
-2. Aplicar las migraciones pendientes de `db/migrations/` antes de iniciar el backend (ver `db/Readme.md`).
-3. Copiar `.env.example` a `.env` y llenarlo.
-4. `npm install`
-5. `npm run dev` (recarga solo al guardar; si cambias el `.env`, reinícialo).
+1. Usa la base V2 existente (en la prueba física, `kuby_integrado`) o importa `db/kuby_db.sql` en una base vacía.
+2. Copiar `.env.example` a `.env` y llenarlo.
+3. `npm ci`
+4. `npm run dev`. Reinicia el backend después de editar el `.env`.
 
 Debe aparecer `API en http://localhost:3001`. Si falta una variable de entorno, el servidor no arranca y dice cuál.
 
@@ -28,10 +29,13 @@ Debe aparecer `API en http://localhost:3001`. Si falta una variable de entorno, 
 | `DB_PORT` | Puerto (`3306`) |
 | `DB_USER` | Usuario de la base |
 | `DB_PASSWORD` | Contraseña (vacía en XAMPP) |
-| `DB_NAME` | `kuby_db` |
+| `DB_NAME` | Nombre de la base V2 elegida, por ejemplo `kuby_integrado` |
 | `JWT_SECRET` | Cadena aleatoria larga para firmar las sesiones |
 | `SENSOR_API_KEY` | Clave compartida con los dispositivos (ESP32) |
-| `FRONTEND_URL` | Origen público del frontend, sin ruta; se usa para los QR y CORS. Por defecto `http://localhost:5173` solo para desarrollo local |
+| `MQTT_URL` | Dirección del broker de la Raspberry. Déjala vacía para arrancar la API sin MQTT. |
+| `MQTT_USER`, `MQTT_PASSWORD` | Cuenta `kuby-backend` y su contraseña en Mosquitto |
+| `MQTT_DEVICE_ID` | ID del ESP32 en los temas MQTT. La plantilla usa `kuby-1`. |
+| `MQTT_SPACE_ID` | ID del cubículo asociado al ESP32 en MySQL |
 
 Para generar `JWT_SECRET` y `SENSOR_API_KEY`:
 
@@ -39,15 +43,9 @@ Para generar `JWT_SECRET` y `SENSOR_API_KEY`:
 node -p "require('crypto').randomBytes(48).toString('hex')"
 ```
 
-El `.env` **nunca se sube al repo**. `.env.example` solo lleva los nombres, sin valores.
+El `.env` **nunca se sube al repo**. `.env.example` contiene los campos y valores de ejemplo.
 
-### Migraciones de base de datos (`db/migrations/`)
-
-| Script | Qué hace |
-|---|---|
-| `001_check_in.sql` | Genera identificadores QR para los cubículos existentes, exige identificadores únicos, agrega `reservaciones.check_in_en` y crea la configuración persistente de check-in |
-
-El dump `kuby_db.sql` es la base histórica. La migración se aplica una sola vez después de importarlo; no vuelvas a importar el dump sobre una base en uso. Las reservaciones históricas conservan su estado y `check_in_en = NULL`: no se inventan horas de llegada.
+El archivo `db/kuby_db.sql` trae el esquema para una instalación nueva. Impórtalo en una base vacía.
 
 ### Primer administrador
 1. Regístrate con `POST /api/auth/signup`.
@@ -61,7 +59,6 @@ WHERE matricula = 'TU_MATRICULA';
 
 ### Pruebas y revisión de tipos
 - `npx tsc --noEmit` revisa los tipos sin generar archivos.
-- `npm test` valida los DTO. Para las pruebas reales de integración, define `CHECK_IN_TEST_DB=1` y ejecuta `npm test`. Usa las credenciales de `.env` para crear y eliminar una base temporal `kuby_checkin_test_*`; requiere permisos de creación de bases y nunca modifica la base de la aplicación.
 - En `requests/` hay archivos `.http` para la extensión **REST Client** de VS Code, con el resultado esperado de cada petición. Para los que usan la clave de dispositivo, crea `requests/.env` (ignorado por git) con `SENSOR_API_KEY=` y el mismo valor del `.env` principal.
 - Usa solo datos de prueba. No subas fotos reales a `requests/`.
 
@@ -71,7 +68,7 @@ WHERE matricula = 'TU_MATRICULA';
 
 **Sesión.** `POST /api/auth/login` guarda la cookie `token` (httpOnly, dura 8 horas) y el navegador la manda sola. Con el proxy de Vite (`/api` apunta al backend) funciona sin configurar nada. Si el frontend llama directo a otro origen, usa `credentials: "include"` (CORS está abierto solo para `http://localhost:5173`).
 
-**Roles.** `admin` y `usuario`. En cada endpoint se indica quién puede usarlo.
+**Roles.** `usuario`, `admin` y `superadmin`. Los permisos administrativos de cubículos, reservaciones, accesos, lecturas de resumen y controles MQTT incluyen los dos roles administrativos. Los cambios de rol quedan reservados al superadministrador.
 
 **Formato de errores.** Siempre JSON con la clave `error`:
 
@@ -105,15 +102,14 @@ Los parámetros de URL inválidos responden `{ "error": "Parámetros inválidos"
 | Estado | Significado |
 |---|---|
 | `creada` | Reservada, todavía no se ha entrado |
-| `activa` | Se confirmó la llegada mediante el QR del cubículo |
+| `activa` | Ya hubo un primer acceso permitido |
 | `finalizada` | Llegó la hora de fin de una reservación que se usó |
-| `liberada` | Venció la ventana configurada sin confirmar llegada; el horario queda libre |
+| `liberada` | Pasaron 10 minutos del inicio sin que nadie entrara; el horario queda libre |
 | `cancelada` | Cancelada por el dueño o un admin |
 
 Reglas:
-- El check-in se confirma desde `minutos_antes` antes del inicio hasta `minutos_despues` después (ambos límites incluidos), siempre antes de la hora de fin. Por defecto: 0 minutos antes y 10 después.
-- La confirmación anticipada no adelanta el acceso físico: los dispositivos permiten entrar desde el inicio y antes del fin, después del check-in. Se puede volver a entrar durante ese horario.
-- Los administradores guardan la ventana en el dashboard: ambos valores son enteros de 0 a 180. Los cambios se aplican a reservaciones pendientes, sin revivir las ya liberadas. La tarea de liberación y el check-in usan la misma configuración persistente y el reloj de la base.
+- Se puede entrar desde la hora de inicio hasta la de fin.
+- La **primera entrada** debe hacerse en los primeros 10 minutos desde el inicio. Si no, pasa a `liberada`. Después de la primera entrada se puede volver a entrar hasta la hora de fin.
 - Solo se puede **modificar** una reservación en estado `creada`, y el nuevo horario no debe empalmarse con otra.
 - Solo se puede **cancelar** en estado `creada` o `activa`.
 - Los estados `liberada` y `finalizada` se actualizan solos, con una tarea que corre cada minuto.
@@ -132,7 +128,7 @@ Reglas:
 **Signup**
 
 ```json
-{ "nombre": "Ana", "apellido": "Pérez", "matricula": "A01234567", "password": "MinimoOchoCaracteres" }
+{ "nombre": "Ana", "apellido": "Pérez", "matricula": "KUBYTEST01", "password": "MinimoOchoCaracteres" }
 ```
 
 - `nombre` y `apellido`: 1 a 100 caracteres. `matricula`: 1 a 20. `password`: 8 a 72.
@@ -141,7 +137,7 @@ Reglas:
 **Login**
 
 ```json
-{ "matricula": "A01234567", "password": "MinimoOchoCaracteres" }
+{ "matricula": "KUBYTEST01", "password": "MinimoOchoCaracteres" }
 ```
 
 - `200` → `{ "id_usuario": 5, "rol": "usuario" }` y la cookie `token`.
@@ -174,7 +170,7 @@ Todo exige sesión.
   "id_usuario": 2,
   "nombre": "Luis",
   "apellido": "Usuario",
-  "matricula": "A00000002",
+  "matricula": "KUBYTEST01",
   "estatus": "activo",
   "id_rol": 2,
   "rol": "usuario",
@@ -193,7 +189,7 @@ Todo exige sesión.
 
   La matrícula, el rol y el estatus no se pueden cambiar. `403` si `password_actual` es incorrecta.
 
-- **Otro usuario (solo admin).** `nombre`, `apellido`, `id_rol` y `estatus` (`activo` o `inactivo`). Así se reactiva a un usuario dado de baja. El admin no puede cambiar la contraseña de otros.
+- **Otro usuario.** Los roles administrativos pueden editar `nombre`, `apellido` y `estatus` en las cuentas permitidas. Solo el `superadmin` puede cambiar `id_rol`. La cuenta `superadmin` tiene protección en la API y en MySQL.
 
 En ambos casos hay que mandar al menos un campo. `200` devuelve el usuario actualizado. `400` si algo es inválido o si el `id_rol` no existe. `404` si no existe.
 
@@ -215,7 +211,6 @@ Todo exige sesión. Escribir es solo de admin.
 | GET | `/api/espacios` | Sesión | Lista de cubículos |
 | GET | `/api/espacios/:id` | Sesión | Un cubículo |
 | GET | `/api/espacios/:id/estado` | Sesión | Última lectura de cada sensor del cubículo |
-| GET | `/api/espacios/:id/qr` | Admin | Devuelve `{ url, svg }`; con `?descargar=1` descarga el SVG como archivo adjunto |
 | POST | `/api/espacios` | Admin | Crear cubículo |
 | PATCH | `/api/espacios/:id` | Admin | Modificar cubículo |
 | DELETE | `/api/espacios/:id` | Admin | Baja lógica (`estado_espacio = inactivo`) |
@@ -310,28 +305,11 @@ Todo exige sesión. Cada usuario ve y maneja las suyas; el admin ve todas.
 
 **Actual.** `200` con una reservación, o `404` con `{ "mensaje": "No hay reservaciones activas" }` (el frontend muestra el logo de Kuby en ese caso).
 
-### Check-in — `/api/check-in`
-
-Todas las rutas requieren sesión activa. Las reservaciones públicas incluyen `check_in_en` (ISO 8601 o `null`).
-
-| Método | Ruta | Acceso | Descripción |
-|---|---|---|---|
-| GET | `/api/check-in/configuracion` | Sesión | `{ minutos_antes, minutos_despues }` guardados |
-| PUT | `/api/check-in/configuracion` | Admin / superadmin | Reemplaza ambos valores; enteros entre 0 y 180, sin campos adicionales |
-| GET | `/api/check-in/:token` | Sesión | Cubículo, configuración y reservaciones no terminadas del usuario en ese cubículo; no cambia estados |
-| POST | `/api/check-in/:token` | Sesión | `{ "id_reservacion": 5 }`; confirma la propia reservación en ese cubículo |
-
-La confirmación valida el QR, cubículo activo, dueño, estado `creada`, ausencia de check-in y ventana vigente. Devuelve la reservación `activa` con `check_in_en`. `400`: token/body inválido; `401`: sesión inválida; `404`: QR desconocido o reservación que no pertenece al usuario/cubículo; `409`: estado, disponibilidad o tiempo inválido. Dos escaneos simultáneos generan una sola confirmación y una sola entrada en `historial_accesos`; cualquier fallo al guardar revierte ambos cambios.
-
-Los códigos identifican cubículos, no personas, y son distintos de `credenciales_qr` del ESP32. El QR se genera localmente, sin servicios externos, y lleva a `/check-in/:token`. El frontend conserva ese destino al iniciar sesión. Los identificadores no cambian al editar o desactivar un cubículo. Un QR estático se puede fotografiar o compartir y **no demuestra presencia física**; no es una credencial ni evita el control de sesión, propiedad y horario.
-
-Configura `FRONTEND_URL` con el dominio HTTPS estable antes de imprimir los códigos. En desarrollo móvil usa un origen accesible desde el teléfono, ejecuta Vite con `--host 0.0.0.0` y conecta ambos dispositivos a la misma red; `localhost` en el teléfono apunta al propio teléfono. El frontend necesita servir las rutas `/check-in/*`, `/login` y `/signup` mediante el fallback de la SPA y reenviar `/api` al backend. Mantén el dominio estable para conservar válidos los QR impresos.
-
 ---
 
 ## Historial de accesos — `/api/accesos`
 
-El historial registra las confirmaciones QR y los intentos de acceso validados por dispositivos (ver "API para dispositivos"). Se consulta con sesión.
+El historial se crea solo cuando un dispositivo valida un intento de entrada (ver "API para dispositivos"). Se consulta con sesión.
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
@@ -449,8 +427,7 @@ El nodo solo necesita revisar `acceso`. Si es `false`, `motivo` indica la causa:
 | `credencial_inactiva` | La credencial fue desactivada |
 | `usuario_inactivo` | El usuario está dado de baja |
 | `espacio_no_disponible` | El cubículo no está activo (por ejemplo, en mantenimiento) |
-| `reservacion_liberada` | Tenía reservación, pero se liberó por no confirmar dentro de la ventana configurada |
-| `check_in_requerido` | Debe confirmar su llegada con el QR del cubículo antes del acceso físico |
+| `reservacion_liberada` | Tenía reservación, pero se liberó por no entrar en los primeros 10 minutos |
 | `sin_reservacion_vigente` | No tiene reservación en este cubículo en este momento |
 
 Otros códigos: `404` si el cubículo no existe. Cada intento (permitido o denegado) queda registrado en el historial. Ante cualquier error o falta de respuesta, el nodo debe **negar** el acceso.
@@ -476,12 +453,25 @@ Otros códigos: `404` si el cubículo no existe. Cada intento (permitido o deneg
 
 ---
 
+## Integración MQTT
+
+El backend se conecta al broker configurado en `MQTT_URL`. `MQTT_DEVICE_ID` identifica el nodo en el prefijo `kuby/<id>` y `MQTT_SPACE_ID` lo vincula con un cubículo. Los mensajes de telemetría guardan temperatura y humedad en una transacción. La validación RFID usa el mismo servicio que `POST /api/accesos/validar`, incluida la reservación vigente y el registro en historial. La credencial del broker se configura por separado de `SENSOR_API_KEY`, que pertenece a la API HTTP.
+
+| Ruta | Permiso | Resultado |
+| --- | --- | --- |
+| `GET /api/espacios/:id/dispositivo` | `admin` o `superadmin` | Indica si hay un nodo asociado al cubículo y si el backend está conectado al broker. |
+| `PUT /api/espacios/:id/dispositivo/niveles` | `admin` o `superadmin` | Recibe `{"luz":60,"cortina":67}`. Devuelve HTTP 202 con `{"publicado":true}` al enviar el mensaje. |
+
+Los niveles son enteros de 0 a 100. El HTTP 202 confirma el envío desde el backend. El monitor serial del ESP32 permite confirmar la recepción y el hardware permite verificar la aplicación. Consulta [la guía general](../README.md#temas-mqtt) para ver los temas y mensajes.
+
+---
+
 ## Seguridad y pendientes conocidos
 
 - `POST /api/auth/signup` es público: cualquiera puede crear una cuenta con rol `usuario`.
 - No hay límite de intentos en el login.
 - No existen aún endpoints para dar de alta las credenciales QR y RFID: se insertan a mano en la base. Se guardan en texto plano.
-- El reconocimiento facial, el control de luz y cortinas, y las preferencias de usuario (`preferencias_usuario`) no están implementados.
+- La cámara con reconocimiento facial se prueba en un entorno independiente del ESP32. Las preferencias de usuario están en el esquema.
 - El tráfico va por HTTP sin cifrar. Es aceptable dentro de una red propia protegida, no en una red abierta.
 - El servidor escucha solo en `127.0.0.1`. Para que otros dispositivos de la red lleguen hay que cambiarlo a `0.0.0.0` y permitir el puerto 3001 en el firewall.
 - Cualquier usuario con sesión puede leer las lecturas de todos los cubículos y la `ip_nodo_esp32` de cada uno.
@@ -494,7 +484,7 @@ Otros códigos: `404` si el cubículo no existe. Cada intento (permitido o deneg
 
 ```
 backend/
-├── db/                       scripts SQL (migraciones)
+├── db/                       volcado SQL de Kuby V2
 ├── requests/                 pruebas .http (REST Client)
 ├── src/
 │   ├── index.ts              arranque, rutas y tarea de estados
@@ -503,7 +493,28 @@ backend/
 │   ├── dto/                  validación y forma de las respuestas (Zod)
 │   ├── middleware/           auth, dispositivo, validación, errores
 │   ├── routes/               un archivo por módulo
-│   └── services/             lógica compartida (estados de reservaciones)
+│   └── services/             estados, validación de accesos y MQTT
 ├── .env.example
 └── package.json
 ```
+
+## Firmware modular y reservas desde la OLED
+
+El firmware de GitHub usa las mismas tablas de MySQL y agrega temas MQTT para
+consultar disponibilidad y reservar desde el cubículo. El backend atiende
+`disponibilidad/solicitud` con `<id> <UID>` y responde con las opciones de 1 a 3
+horas libres. `reservacion/solicitud` recibe `<id> <UID> <horas>` y crea una reserva
+activa y su registro de acceso al aprobarse.
+
+`services/reservas_nodo.ts` contiene ese flujo. `services/cubiculo.ts` comparte el
+bloqueo transaccional del cubículo con la creación y cambio de horario de la API
+HTTP para evitar empalmes al reservar al mismo tiempo desde la OLED y la web.
+Los UID hexadecimales de cuatro o siete bytes se reconocen compactos o separados
+por dos puntos, guiones o espacios, cuando corresponden a una única tarjeta.
+
+El backend sincroniza `estado` y `reservado` cada cinco segundos y al recibir
+`estado/solicitud`. El fin o cancelación del horario libera el estado. Cada
+respuesta se publica en el tema `<tipo>/respuesta/<id>`. Las solicitudes repetidas
+durante el mismo proceso se atienden desde una caché acotada de un minuto.
+La ACL completa está en el README general y debe actualizarse también en la
+Raspberry para autorizar los temas nuevos.
