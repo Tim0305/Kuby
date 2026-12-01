@@ -6,9 +6,12 @@
 
 #include <Arduino.h>
 
-// Wi-Fi. Si WIFI_SSID esta vacio, el cubiculo funciona sin red.
-constexpr char WIFI_SSID[] = "";
-constexpr char WIFI_PASSWORD[] = "";
+// Credenciales locales compartidas con la configuracion anterior.
+#if __has_include("MqttConfig.h")
+#include "MqttConfig.h"
+#else
+#include "MqttConfig.example.h"
+#endif
 
 // Buzzer
 constexpr int ACCEPTED_TONE_HZ = 2000;
@@ -21,7 +24,7 @@ constexpr unsigned long DHT_READ_INTERVAL_MS = 2000;
 constexpr unsigned long DHT_SEND_INTERVAL_MS = 60000; // Envio por MQTT cada minuto
 
 // Tira LED (WS2812)
-constexpr int NUM_LEDS = 5;
+constexpr int NUM_LEDS = S3_LED_COUNT;
 // Animacion "escuchando" de los comandos de voz (estilo Alexa)
 constexpr unsigned long LISTENING_FRAME_MS = 90; // Cada cuanto avanza el punto de luz
 constexpr int LISTENING_BRIGHTNESS = 40;         // Brillo de la animacion (0-100 %)
@@ -34,7 +37,7 @@ constexpr int STATUS_LED_PWM_RESOLUTION = 8;
 constexpr int STEPS_PER_REVOLUTION = 2048;
 constexpr int MOTOR_SPEED_RPM = 10;
 // Pasos entre cortina cerrada (0 %) y abierta (100 %). Calibrar con la cortina real.
-constexpr long CURTAIN_FULL_STEPS = STEPS_PER_REVOLUTION * 2;
+constexpr long CURTAIN_FULL_STEPS = S3_CURTAIN_STEPS / 2;
 
 // Servo del seguro
 constexpr int LOCK_CLOSED_DEGREES = 0;
@@ -59,10 +62,4 @@ constexpr unsigned long SCREEN_IDLE_TIMEOUT_MS = 10000; // Se apaga tras 10 s si
 constexpr int MAX_HOUR_OPTIONS = 3;                     // Maximo de opciones de horas en la lista
 
 // MQTT
-// Todos los topicos empiezan con "kuby/<MQTT_DEVICE_ID>/".
-constexpr char MQTT_DEVICE_ID[] = "kuby-1";
-constexpr char MQTT_HOST[] = "192.168.1.100"; // IP del broker
-constexpr uint16_t MQTT_PORT = 1884;
-constexpr char MQTT_USER[] = "kuby-1";
-constexpr char MQTT_PASSWORD[] = "";
 constexpr unsigned long MQTT_RETRY_INTERVAL_MS = 5000;

@@ -7,8 +7,7 @@
 // get...Request:  pide datos al backend.
 // send...Request: envia datos al backend.
 //
-// POR AHORA las respuestas estan escritas a mano (hardcoded) para probar en
-// local. Despues se cambia el cuerpo de cada funcion por la logica de MQTT.
+// Cada solicitud lleva un identificador para asociar su respuesta.
 // -----------------------------------------------------------------------------
 
 // Resultado de una peticion.
@@ -31,3 +30,5 @@ bool sendReservationRequest(const String &uid, int hours); // Crear la reservaci
 
 // Telemetria: temperatura y humedad.
 void sendReadingRequest(float temperature, float humidity);
+
+bool receiveRequestResponse(const String &topic, const String &value);

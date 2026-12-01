@@ -5,15 +5,17 @@
             "label": "LEDs: Compilar",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
             "args": ["run", "-e", "leds"],
             "options": { "cwd": "${workspaceFolder}" },
-            "group": { "kind": "build", "isDefault": true },
+            "group": "build",
             "problemMatcher": ["$gcc"]
         },
         {
             "label": "LEDs: Cargar al ESP32",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
             "args": ["run", "-e", "leds", "-t", "upload"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": ["$gcc"]
@@ -22,6 +24,7 @@
             "label": "Stepper: Compilar",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
             "args": ["run", "-e", "stepper"],
             "options": { "cwd": "${workspaceFolder}" },
             "group": "build",
@@ -31,6 +34,7 @@
             "label": "Stepper: Cargar al ESP32",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
             "args": ["run", "-e", "stepper", "-t", "upload"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": ["$gcc"]
@@ -39,6 +43,7 @@
             "label": "Servo: Compilar",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
             "args": ["run", "-e", "servo"],
             "options": { "cwd": "${workspaceFolder}" },
             "group": "build",
@@ -48,6 +53,7 @@
             "label": "Servo: Cargar al ESP32",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
             "args": ["run", "-e", "servo", "-t", "upload"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": ["$gcc"]
@@ -56,7 +62,8 @@
             "label": "NFC/RFID: Compilar",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
-            "args": ["run", "-e", "nfc"],
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
+            "args": ["run", "-e", "nfc_rfid"],
             "options": { "cwd": "${workspaceFolder}" },
             "group": "build",
             "problemMatcher": ["$gcc"]
@@ -65,24 +72,27 @@
             "label": "NFC/RFID: Cargar al ESP32",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
-            "args": ["run", "-e", "nfc", "-t", "upload"],
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
+            "args": ["run", "-e", "nfc_rfid", "-t", "upload"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": ["$gcc"]
         },
         {
-            "label": "RFID y servo: Compilar",
+            "label": "Kuby MQTT: Compilar",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
-            "args": ["run", "-e", "rfid"],
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
+            "args": ["run", "-e", "kuby"],
             "options": { "cwd": "${workspaceFolder}" },
-            "group": "build",
+            "group": { "kind": "build", "isDefault": true },
             "problemMatcher": ["$gcc"]
         },
         {
-            "label": "RFID y servo: Cargar al ESP32",
+            "label": "Kuby MQTT: Cargar al ESP32",
             "type": "process",
             "command": "${userHome}/.platformio/penv/bin/pio",
-            "args": ["run", "-e", "rfid", "-t", "upload"],
+            "windows": { "command": "${userHome}/.platformio/penv/Scripts/pio.exe" },
+            "args": ["run", "-e", "kuby", "-t", "upload"],
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": ["$gcc"]
         }

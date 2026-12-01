@@ -9,6 +9,7 @@
 //   -> crear la reservacion -> abrir el seguro.
 
 void updateAccess(); // Llamar en loop()
+void requestSerialAccess(const String &uid);
 
 // Los llama MQTT (o el monitor serial) cuando llega la respuesta del backend.
 void receiveAccessResponse(RequestResult result);

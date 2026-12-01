@@ -48,11 +48,11 @@ bool readCard(String &uid)
         return false;
 
     // Hay una tarjeta. Leer su UID y volver a buscar.
-    uint8_t bytes[7];
+    uint8_t bytes[10] = {};
     uint8_t length = 0;
     bool found = nfc.readDetectedPassiveTargetID(bytes, &length);
     startSearch();
-    if (!found)
+    if (!found || (length != 4 && length != 7))
         return false;
 
     // Convertir el UID a texto, por ejemplo "04A1B2C3"

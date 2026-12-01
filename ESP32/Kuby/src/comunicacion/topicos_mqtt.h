@@ -9,6 +9,7 @@ constexpr char TOPIC_TELEMETRY[] = "telemetria";                      // {"tempe
 constexpr char TOPIC_ACCESS_REQUEST[] = "auth/solicitud";             // "<idSolicitud> <UID de la tarjeta>"
 constexpr char TOPIC_HOURS_REQUEST[] = "disponibilidad/solicitud";    // "<idSolicitud> <UID>"
 constexpr char TOPIC_RESERVATION_REQUEST[] = "reservacion/solicitud"; // "<idSolicitud> <UID> <horas>"
+constexpr char TOPIC_STATE_REQUEST[] = "estado/solicitud";           // Sincronizar tras reconectar.
 
 // La ESP32 RECIBE en estos topicos
 constexpr char TOPIC_ACCESS_RESPONSE[] = "auth/respuesta/";             // + idSolicitud -> "true" / "false"

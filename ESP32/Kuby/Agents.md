@@ -58,12 +58,9 @@ La documentacion completa para personas esta en `Readme.md`.
   en `Kuby.h`, creada una sola vez en `Kuby.cpp`) con todas las banderas y valores.
 - `comunicacion/peticiones.cpp`: todas las peticiones al backend. `get...Request`
   pide datos (`getAccessRequest`, `getAvailableHoursRequest`) y `send...Request`
-  envia datos (`sendReservationRequest`, `sendReadingRequest`). Por ahora estan
-  hardcoded (sin MQTT) y responden al instante, por eso `acceso.cpp` cambia su
-  estado ANTES de llamarlas. Despues se cambia cada funcion por MQTT.
+  envia datos (`sendReservationRequest`, `sendReadingRequest`). Publican solicitudes MQTT con identificador y entregan respuestas al modulo de acceso.
   `conexion_mqtt.cpp` solo maneja la conexion, publica y recibe comandos.
-- `config.h`: constantes ajustables, incluidos Wi-Fi y MQTT (`WIFI_SSID`,
-  `MQTT_HOST`, `MQTT_DEVICE_ID`...). Se sube a git con las contrasenas (proyecto escolar).
+- `config.h`: constantes ajustables. Las claves de Wi-Fi y MQTT se leen de `include/MqttConfig.h`, ignorado por Git.
 - `comunicacion/topicos_mqtt.h`: nombres de los topicos MQTT.
 - `logica/comandos.cpp`: `executeCommand(nombre, valor)` es la unica entrada para
   cambiar el cubiculo desde MQTT y desde el monitor serial.
@@ -102,16 +99,14 @@ que corresponda, llamar
 - `reservado true/false` se ignora con el cubiculo `OCCUPIED`.
 - La camara no se integra: sus pines chocan con los de `pins.h`.
 
-## Pendientes
+## Integración local
 
-- Topicos MQTT definitivos con el backend (`Backend/src/services/mqtt.ts`).
-  Hoy coinciden `telemetria`, `auth/solicitud`, `auth/respuesta/<id>` y
-  `niveles`; `rgb`, `brillo`, `cortina`, `estado` y `reservado` son nuevos.
-- El backend debe implementar `disponibilidad/solicitud` -> `disponibilidad/respuesta/<id>`
-  (`"1 2 3"`, `denegado` o `error`) y `reservacion/solicitud` (`<id> <UID> <horas>`) ->
-  `reservacion/respuesta/<id>` (`ok`/`denegado`/`error`).
-- Definir cuando se vuelve a cerrar el seguro (hoy solo con `reservado true`).
-- El backend responde `ok`/`denegado`/`error`; `parseRequestResult()` lo convierte en
-  `RequestResult` (`APPROVED`, `DENIED`, `SERVER_ERROR`). `true` tambien es aprobado.
-- Calibrar `CURTAIN_FULL_STEPS` con la cortina real.
-- Definir como se libera el cubiculo (hoy: backend envia `estado disponible`).
+El backend implementa disponibilidad, reserva desde el nodo y sincronización del
+estado. Se conserva `include/MqttConfig.h` y el comando `auth <UID>` para probar
+acceso desde serial. El entorno `kuby` usa USB-UART a 115200 baudios. Los GPIO
+siguen siendo los de `include/pins.h` del repositorio.
+
+La cortina requiere referencia tras el arranque. El valor `S3_CURTAIN_STEPS` se
+conserva en semipasos y se convierte a pasos completos para Stepper. Usa
+`motor banco` con el motor desacoplado y `cortina cero` con el recorrido real
+configurado. Documenta los cambios adicionales en `Readme.md`.

@@ -4,6 +4,7 @@
 #include "Kuby.h"
 #include "actuadores/tira_led.h"
 #include "comunicacion/topicos_mqtt.h"
+#include "logica/acceso.h"
 
 static bool isTrue(const String &value)
 {
@@ -12,7 +13,19 @@ static bool isTrue(const String &value)
 
 void executeCommand(const String &name, const String &value)
 {
-    if (name == TOPIC_RGB)
+    if (name == "auth")
+    {
+        requestSerialAccess(value);
+    }
+    else if (name == "motor" && value == "banco")
+    {
+        referenceCurtain(true);
+    }
+    else if (name == TOPIC_CURTAIN && value == "cero")
+    {
+        referenceCurtain(false);
+    }
+    else if (name == TOPIC_RGB)
     {
         int red, green, blue;
         if (sscanf(value.c_str(), "%d %d %d", &red, &green, &blue) == 3)
@@ -71,19 +84,31 @@ void executeCommand(const String &name, const String &value)
 
 void readSerialCommands()
 {
-    if (!Serial.available())
-        return;
-
-    String line = Serial.readStringUntil('\n');
-    line.trim();
-    if (line.length() == 0)
-        return;
-
-    // Separar "nombre valor" en el primer espacio
-    int space = line.indexOf(' ');
-    String name = space < 0 ? line : line.substring(0, space);
-    String value = space < 0 ? "" : line.substring(space + 1);
-    value.trim();
-
-    executeCommand(name, value);
+    static String line;
+    static bool overflow = false;
+    while (Serial.available())
+    {
+        char c = Serial.read();
+        if (c == '\n')
+        {
+            line.trim();
+            if (!overflow && line.length())
+            {
+                int space = line.indexOf(' ');
+                String name = space < 0 ? line : line.substring(0, space);
+                String value = space < 0 ? "" : line.substring(space + 1);
+                value.trim();
+                executeCommand(name, value);
+            }
+            line = "";
+            overflow = false;
+        }
+        else if (c != '\r' && !overflow)
+        {
+            if (line.length() < 128)
+                line += c;
+            else
+                overflow = true;
+        }
+    }
 }

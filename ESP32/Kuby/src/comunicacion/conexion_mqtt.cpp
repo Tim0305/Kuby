@@ -5,8 +5,15 @@
 #include "config.h"
 #include "Kuby.h"
 #include "topicos_mqtt.h"
+#include "peticiones.h"
 
+#ifdef MQTT_CA_CERT
+#include <WiFiClientSecure.h>
+#include <time.h>
+static WiFiClientSecure network;
+#else
 static WiFiClient network;
+#endif
 static PubSubClient mqtt(network);
 
 static bool configured = false;
@@ -29,13 +36,12 @@ static void onMqttMessage(char *receivedTopic, byte *payload, unsigned int lengt
         value += (char)payload[i];
     value.trim();
 
-    Serial.println("MQTT: " + name + " -> " + value);
-
     if (!name.startsWith(prefix))
         return;
     name.remove(0, prefix.length());
 
-    executeCommand(name, value);
+    if (!receiveRequestResponse(name, value))
+        executeCommand(name, value);
 }
 
 static void subscribeTopics()
@@ -53,9 +59,9 @@ static void subscribeTopics()
 
 void initMqtt()
 {
-    if (WIFI_SSID[0] == '\0' || MQTT_HOST[0] == '\0')
+    if (!WIFI_SSID[0] || !MQTT_HOST[0] || !MQTT_USER[0] || !MQTT_PASSWORD[0])
     {
-        Serial.println("MQTT: sin configurar. Llena WIFI_SSID y MQTT_HOST en config.h");
+        Serial.println("MQTT: completa Wi-Fi y MQTT en include/MqttConfig.h");
         return;
     }
 
@@ -64,12 +70,19 @@ void initMqtt()
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(true);
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#ifdef MQTT_CA_CERT
+    network.setCACert(MQTT_CA_CERT);
+    network.setHandshakeTimeout(3);
+    configTime(0, 0, "pool.ntp.org");
+#endif
 
     mqtt.setServer(MQTT_HOST, MQTT_PORT);
     mqtt.setCallback(onMqttMessage);
     mqtt.setSocketTimeout(2);
+    mqtt.setBufferSize(512);
 
     configured = true;
+    lastAttempt = millis() - MQTT_RETRY_INTERVAL_MS;
     Serial.println("MQTT [Listo] (conectando a Wi-Fi...)");
 }
 
@@ -84,6 +97,10 @@ void updateMqtt()
         return;
     }
 
+#ifdef MQTT_CA_CERT
+    if (time(nullptr) < 1700000000)
+        return;
+#endif
     // Reintentar la conexion cada cierto tiempo sin bloquear
     if (millis() - lastAttempt < MQTT_RETRY_INTERVAL_MS)
         return;
@@ -92,6 +109,7 @@ void updateMqtt()
     if (mqtt.connect(MQTT_DEVICE_ID, MQTT_USER, MQTT_PASSWORD))
     {
         subscribeTopics();
+        publishMessage(TOPIC_STATE_REQUEST, "");
         Serial.println("MQTT: conectado");
     }
     else
@@ -115,7 +133,7 @@ bool publishMessage(const char *topicName, const String &message)
 // true una vez por minuto (DHT_SEND_INTERVAL_MS) si ya hay una lectura valida.
 bool isTimeToSendReading()
 {
-    if (!kuby.hasReading)
+    if (!kuby.hasReading || !mqtt.connected())
         return false;
     if (millis() - lastSendTime < DHT_SEND_INTERVAL_MS)
         return false;

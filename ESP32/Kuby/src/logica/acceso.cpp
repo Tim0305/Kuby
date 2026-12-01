@@ -105,6 +105,16 @@ void updateAccess()
     handleCard(uid);
 }
 
+void requestSerialAccess(const String &uid)
+{
+    if (state != STATE_IDLE || !uid.length())
+        return;
+    requestTime = millis();
+    state = STATE_WAITING_ACCESS;
+    if (!getAccessRequest(uid))
+        rejectAccess("no se pudo enviar la solicitud");
+}
+
 void receiveAccessResponse(RequestResult result)
 {
     if (state != STATE_WAITING_ACCESS)
