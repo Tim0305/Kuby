@@ -22,5 +22,6 @@ export const config = {
     },
     jwtSecret: requerida("JWT_SECRET"),
     sensorApiKey: requerida("SENSOR_API_KEY"),
+    apiHost: process.env.API_HOST || "127.0.0.1",
 };
 

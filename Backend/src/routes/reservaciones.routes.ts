@@ -5,6 +5,7 @@ import { esAdministrador, requireAuth } from "../middleware/auth.js";
 import { validarBody, validarId } from "../middleware/validar.js";
 import { CrearReservacionDto, aReservacionPublica, ActualizarReservacionDto } from "../dto/reservaciones.dto.js";
 import { actualizarEstadosVencidos, inicioVencido } from "../services/reservaciones.js";
+import { sincronizarMqtt } from "../services/mqtt-sync.js";
 
 export const reservacionesRouter = Router();
 reservacionesRouter.use(requireAuth); // Todo exige sesión
@@ -101,6 +102,7 @@ reservacionesRouter.post("/", validarBody(CrearReservacionDto), async (req, res)
      VALUES (?, ?, ?, ?)`,
     [id_usuario, id_espacio, hora_inicio, hora_fin]
   );
+  await sincronizarMqtt();
   res.status(201).json({ id_reservacion: resultado.insertId });
 });
 
@@ -149,6 +151,7 @@ reservacionesRouter.patch(
        WHERE id_reservacion = ? AND estado_reservacion = 'creada'`,
       [hora_inicio, hora_fin, id_reservacion]
     );
+    await sincronizarMqtt();
     res.json({ id_reservacion, hora_inicio, hora_fin });
   }
 );
@@ -176,7 +179,7 @@ reservacionesRouter.delete("/:id", validarId, async (req, res) => {
     return;
   }
 
-    if (rev.estado_reservacion !== "creada" && rev.estado_reservacion !== "activa") {
+  if (rev.estado_reservacion !== "creada" && rev.estado_reservacion !== "activa") {
     res.status(409).json({
       error: `No se puede cancelar una reservación ${rev.estado_reservacion}`,
     });
@@ -187,5 +190,6 @@ reservacionesRouter.delete("/:id", validarId, async (req, res) => {
     "UPDATE reservaciones SET estado_reservacion = 'cancelada' WHERE id_reservacion = ?",
     [id_reservacion]
   );
+  await sincronizarMqtt();
   res.status(204).end();
 });

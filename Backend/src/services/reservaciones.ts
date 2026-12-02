@@ -22,11 +22,20 @@ export async function actualizarEstadosVencidos(): Promise<void> {
   );
 }
 
-export function iniciarTareaEstados(): void {
-  const correr = () =>
-    actualizarEstadosVencidos().catch((e) =>
-      console.error("Error actualizando estados de reservaciones:", e)
-    );
-  void correr();
-  setInterval(correr, 60_000);
+export function iniciarTareaEstados(
+  despuesDeActualizar?: () => Promise<void>
+): void {
+  const correr = async () => {
+    await actualizarEstadosVencidos();
+    await despuesDeActualizar?.();
+  };
+
+  const correrConErrores = () => {
+    void correr().catch((error) => {
+      console.error("Error actualizando/sincronizando reservaciones:", error);
+    });
+  };
+
+  correrConErrores();
+  setInterval(correrConErrores, 60_000);
 }

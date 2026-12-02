@@ -15,6 +15,8 @@ const TEMAS = {
   reservacionRespuesta: "reservacion/respuesta",
   niveles: "niveles",
   rgb: "rgb",
+  estado: "estado",
+  reservado: "reservado",
 } as const;
 
 type CredencialActiva = {
@@ -124,6 +126,14 @@ function publicarRespuesta(
   });
 }
 
+function rgbDesdeHex(color: string): [number, number, number] {
+  return [
+    Number.parseInt(color.slice(1, 3), 16),
+    Number.parseInt(color.slice(3, 5), 16),
+    Number.parseInt(color.slice(5, 7), 16),
+  ];
+}
+
 function iniciarMqtt() {
   const url = process.env.MQTT_URL;
   if (!url) return;
@@ -136,6 +146,7 @@ function iniciarMqtt() {
   }
   const id = process.env.MQTT_DEVICE_ID || "kuby-1";
   const espacio = Number(process.env.MQTT_SPACE_ID || "1");
+  const clientId = process.env.MQTT_CLIENT_ID || "kuby-backend";
   const username = process.env.MQTT_USER;
   const password = process.env.MQTT_PASSWORD;
   if (!["mqtt:", "mqtts:", "ws:", "wss:"].includes(protocolo) || !username || !password) {
@@ -153,7 +164,7 @@ function iniciarMqtt() {
     reservacionSolicitud: temaPrefijado(prefijo, TEMAS.reservacionSolicitud),
   };
   const cliente = connect(url, {
-    clientId: id,
+    clientId,
     username,
     password,
     keepalive: 30,
@@ -164,12 +175,89 @@ function iniciarMqtt() {
   });
   let listo = false;
 
+  async function publicar(tema: string, mensaje: string): Promise<void> {
+    if (!listo || !cliente.connected) {
+      throw new Error("Broker desconectado");
+    }
+
+    await cliente.publishAsync(temaPrefijado(prefijo, tema), mensaje, {
+      qos: 1,
+    });
+  }
+
+  async function publicarPreferencias(
+    colorHex: string,
+    posicionCortina: number
+  ): Promise<void> {
+    const [red, green, blue] = rgbDesdeHex(colorHex);
+
+    // Brillo fijo al 100: la intensidad final queda representada en el RGB.
+    await publicar(TEMAS.niveles, `100 ${posicionCortina}`);
+    await publicar(TEMAS.rgb, `${red} ${green} ${blue}`);
+  }
+
+  async function sincronizarEstado(): Promise<void> {
+    if (!listo || !cliente.connected) {
+      throw new Error("Broker desconectado");
+    }
+
+    await actualizarEstadosVencidos();
+
+    const [rows] = await pool.query<RowDataPacket[]>(
+      `SELECT r.id_usuario, r.estado_reservacion,
+              p.color_hex, p.posicion_cortina
+       FROM reservaciones r
+       LEFT JOIN preferencias_confort p ON p.id_usuario = r.id_usuario
+       WHERE r.id_espacio = ?
+         AND r.estado_reservacion IN ('creada', 'activa')
+         AND r.fecha_hora_inicio <= NOW(3)
+         AND r.fecha_hora_fin > NOW(3)
+       ORDER BY CASE WHEN r.estado_reservacion = 'activa' THEN 0 ELSE 1 END,
+                r.fecha_hora_inicio
+       LIMIT 1`,
+      [espacio]
+    );
+
+    const reservacion = rows[0];
+
+    if (reservacion?.estado_reservacion === "activa") {
+      // La ESP ignora "reservado" mientras está ocupada: primero liberar,
+      // luego publicar el estado ocupado.
+      await publicar(TEMAS.reservado, "false");
+      await publicar(TEMAS.estado, "ocupado");
+
+      await publicarPreferencias(
+        reservacion.color_hex ?? "#FFFFFF",
+        Number(reservacion.posicion_cortina ?? 1)
+      );
+      return;
+    }
+
+    if (reservacion?.estado_reservacion === "creada") {
+      await publicar(TEMAS.estado, "disponible");
+      await publicar(TEMAS.reservado, "true");
+      return;
+    }
+
+    await publicar(TEMAS.reservado, "false");
+    await publicar(TEMAS.estado, "disponible");
+  }
+
   cliente.on("connect", () => {
     cliente.subscribe(Object.values(temas), (error, suscripciones) => {
       listo = !error && !!suscripciones && suscripciones.length === 4
         && suscripciones.every(({ qos }) => qos === 0);
-      if (listo) console.log(`MQTT conectado para ${id} (cubículo ${espacio})`);
-      else console.error("MQTT: no se pudieron suscribir todos los temas");
+            if (listo) {
+        console.log(`MQTT conectado para ${id} (cubículo ${espacio})`);
+        void sincronizarEstado().catch((error) => {
+          console.error(
+            "MQTT: no se pudo sincronizar el cubículo al reconectar",
+            error instanceof Error ? error.message : error
+          );
+        });
+      } else {
+        console.error("MQTT: no se pudieron suscribir todos los temas");
+      }
     });
   });
   cliente.on("close", () => { listo = false; });
@@ -273,6 +361,7 @@ function iniciarMqtt() {
   return {
     espacio,
     conectado: () => listo && cliente.connected,
+    sincronizarEstado,
     async publicarNiveles(luz: number, cortina: number) {
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
       await cliente.publishAsync(temaPrefijado(prefijo, TEMAS.niveles), `${luz} ${cortina}`);

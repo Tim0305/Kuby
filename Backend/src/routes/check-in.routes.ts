@@ -6,6 +6,7 @@ import { validarBody } from "../middleware/validar.js";
 import { CheckInDto, ConfiguracionCheckInDto, TokenCheckInDto } from "../dto/check-in.dto.js";
 import { aReservacionPublica } from "../dto/reservaciones.dto.js";
 import { obtenerConfiguracionCheckIn } from "../services/check-in.js";
+import { sincronizarMqtt } from "../services/mqtt-sync.js";
 
 export const checkInRouter = Router();
 checkInRouter.use(requireAuth);
@@ -122,6 +123,7 @@ checkInRouter.post("/:token", validarBody(CheckInDto), async (req, res) => {
     );
     await conn.commit();
     committed = true;
+    await sincronizarMqtt();
     res.json(aReservacionPublica(rows[0]));
   } finally {
     // Also releases locks on validation errors or an unexpected failure.
