@@ -21,3 +21,5 @@ constexpr char TOPIC_CURTAIN[] = "cortina";                             // "0" a
 constexpr char TOPIC_LEVELS[] = "niveles";                              // "<luz> <cortina>" (formato actual del backend)
 constexpr char TOPIC_STATUS[] = "estado";                               // "disponible" / "ocupado"
 constexpr char TOPIC_RESERVED[] = "reservado";                          // "true" / "false". "true" cierra el seguro
+constexpr char TOPIC_OPEN_LOCK[] = "seguro/abrir";
+constexpr char TOPIC_LOCK_CONFIRMATION[] = "seguro/confirmacion";

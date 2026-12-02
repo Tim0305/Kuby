@@ -76,6 +76,18 @@ void executeCommand(const String &name, const String &value)
             Serial.println("Estado: disponible");
         }
     }
+    else if (name == TOPIC_OPEN_LOCK && value.length() == 36)
+    {
+        openLock();
+        kuby.status = KubyStatus::OCCUPIED;
+
+        publishMessage(
+            TOPIC_LOCK_CONFIRMATION,
+            value + " ok"
+    );
+
+    Serial.println("Seguro: apertura solicitada por backend");
+}
     else
     {
         Serial.println("Comando desconocido: " + name);
