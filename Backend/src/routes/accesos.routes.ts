@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { z } from "zod";
+import { dispositivoMqtt } from "../services/mqtt.js";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "../db.js";
 import { esAdministrador, requireAuth } from "../middleware/auth.js";
@@ -9,7 +11,7 @@ import {
   ValidarAccesoDto,
   aAccesoPublico,
 } from "../dto/accesos.dto.js";
-import { validarAcceso } from "../services/accesos.js";
+import { validarAcceso, validarAccesoDeUsuario } from "../services/accesos.js";
 
 export const accesosRouter = Router();
 
@@ -27,6 +29,153 @@ accesosRouter.post(
       return;
     }
     res.json(decision);
+  }
+);
+
+
+// ---------- Check-in mediante QR del cubículo ----------
+accesosRouter.post(
+  "/qr",
+  requireAuth,
+  async (req, res) => {
+    const body = z.strictObject({
+      token_check_in: z.string().uuid()
+    }).safeParse(req.body);
+
+    if (!body.success) {
+      res.status(400).json({
+        error: "Token QR inválido"
+      });
+      return;
+    }
+
+    const [espacios] = await pool.query<RowDataPacket[]>(
+      `SELECT id_espacio
+       FROM espacios
+       WHERE token_check_in = ?
+         AND estado_espacio = 'activo'`,
+      [body.data.token_check_in]
+    );
+
+    if (!espacios[0]) {
+      res.status(404).json({
+        error: "El QR no corresponde a un cubículo activo"
+      });
+      return;
+    }
+
+    const id_espacio = Number(espacios[0].id_espacio);
+
+    if (
+      !dispositivoMqtt ||
+      dispositivoMqtt.espacio !== id_espacio ||
+      !dispositivoMqtt.conectado()
+    ) {
+      res.status(503).json({
+        error: "El dispositivo del cubículo no está conectado"
+      });
+      return;
+    }
+
+    const resultado = await validarAccesoDeUsuario(
+      id_espacio,
+      req.usuario!.id_usuario,
+      "qr"
+    );
+
+    if (!resultado) {
+      res.status(404).json({
+        error: "Cubículo no encontrado"
+      });
+      return;
+    }
+
+    if (!resultado.acceso) {
+      res.status(403).json({
+        error: "No tienes una reservación vigente para este cubículo",
+        motivo: resultado.motivo
+      });
+      return;
+    }
+
+    try {
+      await dispositivoMqtt.abrirPuerta();
+
+      res.json({
+        acceso: true,
+        mensaje: "Entrada registrada correctamente"
+      });
+    } catch {
+      res.status(503).json({
+        error: "Entrada registrada, pero no se pudo enviar la orden de apertura"
+      });
+    }
+  }
+);
+
+
+// ---------- Check-in mediante webapp ----------
+accesosRouter.post(
+  "/web",
+  requireAuth,
+  async (req, res) => {
+    const body = z.strictObject({
+      id_espacio: z.number().int().positive()
+    }).safeParse(req.body);
+
+    if (!body.success) {
+      res.status(400).json({
+        error: "ID de cubículo inválido"
+      });
+      return;
+    }
+
+    const id_espacio = body.data.id_espacio;
+
+    if (
+      !dispositivoMqtt ||
+      dispositivoMqtt.espacio !== id_espacio ||
+      !dispositivoMqtt.conectado()
+    ) {
+      res.status(503).json({
+        error: "El dispositivo del cubículo no está conectado"
+      });
+      return;
+    }
+
+    const resultado = await validarAccesoDeUsuario(
+      id_espacio,
+      req.usuario!.id_usuario,
+      "web"
+    );
+
+    if (!resultado) {
+      res.status(404).json({
+        error: "Cubículo no encontrado"
+      });
+      return;
+    }
+
+    if (!resultado.acceso) {
+      res.status(403).json({
+        error: "No tienes una reservación vigente para este cubículo",
+        motivo: resultado.motivo
+      });
+      return;
+    }
+
+    try {
+      await dispositivoMqtt.abrirPuerta();
+
+      res.json({
+        acceso: true,
+        mensaje: "Entrada registrada correctamente"
+      });
+    } catch {
+      res.status(503).json({
+        error: "Entrada registrada, pero no se pudo enviar la orden de apertura"
+      });
+    }
   }
 );
 

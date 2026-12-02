@@ -5,6 +5,7 @@ import { validarAcceso } from "./accesos.js";
 import type { RowDataPacket } from "mysql2";
 import { actualizarEstadosVencidos } from "./reservaciones.js";
 import { consultarHoras, reservarDesdeNodo } from "./reservas_nodo.js";
+import crypto from "node:crypto";
 
 function iniciarMqtt() {
   const url = process.env.MQTT_URL;
@@ -28,12 +29,15 @@ function iniciarMqtt() {
   const horas = `${prefijo}/disponibilidad/solicitud`;
   const reserva = `${prefijo}/reservacion/solicitud`;
   const estadoSolicitado = `${prefijo}/estado/solicitud`;
-  const suscripciones = [telemetria, solicitud, horas, reserva, estadoSolicitado];
+  const confirmacionSeguro = `${prefijo}/seguro/confirmacion`;
+  const suscripciones = [telemetria, solicitud, horas, reserva, estadoSolicitado, confirmacionSeguro];
   const cliente = connect(url, { username, password, queueQoSZero: false, resubscribe: false });
   let listo = false;
   let estadoAnterior = "";
   let sincronizando = false;
   const respuestas = new Map<string, { mensaje: string; resultado: Promise<string>; vence: number }>();
+  const aperturasPendientes = new Map< string, { resolve: (resultado: "ok" | "error") => void; timer: NodeJS.Timeout; }>();
+
 
   async function sincronizarEstado(forzar = false) {
     if (!listo || !cliente.connected || sincronizando) return;
@@ -118,6 +122,27 @@ function iniciarMqtt() {
       return;
     }
 
+    // <--- AQUÍ SE AGREGÓ EL BLOQUE DE CONFIRMACIÓN DE SEGURO --->
+    if (tema === confirmacionSeguro) {
+      const mensaje = /^([0-9a-f-]{36}) (ok|error)$/.exec(
+        datos.toString()
+      );
+
+      if (!mensaje) return;
+
+      const [, id, resultado] = mensaje;
+      const pendiente = aperturasPendientes.get(id);
+
+      if (!pendiente) return;
+
+      clearTimeout(pendiente.timer);
+      aperturasPendientes.delete(id);
+
+      pendiente.resolve(resultado as "ok" | "error");
+      return;
+    }
+    // <--- FIN DEL BLOQUE AGREGADO --->
+
     if (tema !== telemetria) return;
     let lectura: { temperatura?: unknown; humedad?: unknown } | null;
     try {
@@ -149,11 +174,56 @@ function iniciarMqtt() {
 
   return {
     espacio,
+
     conectado: () => listo && cliente.connected,
+
     async publicarNiveles(luz: number, cortina: number) {
-      if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      await cliente.publishAsync(`${prefijo}/niveles`, `${luz} ${cortina}`);
+      if (!listo || !cliente.connected) {
+        throw new Error("Broker desconectado");
+      }
+
+      await cliente.publishAsync(
+        `${prefijo}/niveles`,
+        `${luz} ${cortina}`
+      );
     },
+
+    async abrirPuerta(): Promise<void> {
+    if (!listo || !cliente.connected) {
+      throw new Error("Broker desconectado");
+    }
+
+    const id = crypto.randomUUID();
+
+    const resultado = new Promise<"ok" | "error">(
+      async (resolve, reject) => {
+        const timer = setTimeout(() => {
+          aperturasPendientes.delete(id);
+          reject(new Error("El ESP32 no confirmó la apertura"));
+        }, 5000);
+
+        aperturasPendientes.set(id, { resolve, timer });
+
+        try {
+          await cliente.publishAsync(
+            `${prefijo}/seguro/abrir`,
+            id,
+            { qos: 1, retain: false }
+          );
+        } catch (error) {
+          clearTimeout(timer);
+          aperturasPendientes.delete(id);
+          reject(error);
+        }
+    }
+  );
+
+  const confirmacion = await resultado;
+
+  if (confirmacion !== "ok") {
+    throw new Error("El ESP32 reportó un error al abrir el seguro");
+  }
+}
   };
 }
 

@@ -120,9 +120,13 @@ export async function validarAcceso(datos: ValidarAccesoDto) {
       ]
     );
     if (decision.activar) {
+      // <--- AQUÍ SE HIZO EL CAMBIO (bloque RFID): se usa COALESCE para conservar check_in_en si ya existía
       await conn.query(
-        `UPDATE reservaciones SET estado_reservacion = 'activa'
-         WHERE id_reservacion = ? AND estado_reservacion = 'creada'`,
+        `UPDATE reservaciones
+        SET estado_reservacion = 'activa',
+            check_in_en = COALESCE(check_in_en, NOW(3))
+        WHERE id_reservacion = ?
+          AND estado_reservacion = 'creada'`,
         [decision.id_reservacion]
       );
     }
@@ -137,6 +141,138 @@ export async function validarAcceso(datos: ValidarAccesoDto) {
   } catch (err) {
     await conn.rollback();
     throw err;
+  } finally {
+    conn.release();
+  }
+}
+
+export async function validarAccesoDeUsuario(
+  id_espacio: number,
+  id_usuario: number,
+  metodo: "qr" | "web"
+) {
+  await actualizarEstadosVencidos();
+
+  const conn = await pool.getConnection();
+
+  try {
+    await conn.beginTransaction();
+
+    // Bloquear el espacio para evitar validaciones simultáneas
+    const [espacios] = await conn.query<RowDataPacket[]>(
+      `SELECT estado_espacio
+       FROM espacios
+       WHERE id_espacio = ?
+       FOR UPDATE`,
+      [id_espacio]
+    );
+
+    if (!espacios[0]) {
+      await conn.rollback();
+      return null;
+    }
+
+    let resultado: "permitido" | "denegado" = "denegado";
+    let motivo: string | null = null;
+    let id_reservacion: number | null = null;
+
+    if (espacios[0].estado_espacio !== "activo") {
+      motivo = "espacio_no_disponible";
+    } else {
+      const [usuarios] = await conn.query<RowDataPacket[]>(
+        `SELECT estatus
+         FROM usuarios
+         WHERE id_usuario = ?`,
+        [id_usuario]
+      );
+
+      if (!usuarios[0] || usuarios[0].estatus !== "activo") {
+        motivo = "usuario_inactivo";
+      } else {
+        const [reservas] = await conn.query<RowDataPacket[]>(
+          `SELECT id_reservacion, estado_reservacion
+           FROM reservaciones
+           WHERE id_usuario = ?
+             AND id_espacio = ?
+             AND estado_reservacion IN ('creada', 'activa')
+             AND fecha_hora_inicio <= NOW()
+             AND fecha_hora_fin > NOW()
+           ORDER BY fecha_hora_inicio DESC
+           LIMIT 1`,
+          [id_usuario, id_espacio]
+        );
+
+        if (reservas[0]) {
+          resultado = "permitido";
+          id_reservacion = reservas[0].id_reservacion;
+
+          if (reservas[0].estado_reservacion === "creada") {
+            // <--- AQUÍ SE HIZO EL CAMBIO: se usa COALESCE para conservar check_in_en si ya existía
+            await conn.query(
+              `UPDATE reservaciones
+               SET estado_reservacion = 'activa',
+                   check_in_en = COALESCE(check_in_en, NOW(3))
+               WHERE id_reservacion = ?
+                 AND estado_reservacion = 'creada'`,
+              [id_reservacion]
+            );
+          }
+        } else {
+          const [liberadas] = await conn.query<RowDataPacket[]>(
+            `SELECT id_reservacion
+             FROM reservaciones
+             WHERE id_usuario = ?
+               AND id_espacio = ?
+               AND estado_reservacion = 'liberada'
+               AND fecha_hora_inicio <= NOW()
+               AND fecha_hora_fin > NOW()
+             LIMIT 1`,
+            [id_usuario, id_espacio]
+          );
+
+          motivo = liberadas[0]
+            ? "reservacion_liberada"
+            : "sin_reservacion_vigente";
+
+          id_reservacion = liberadas[0]?.id_reservacion ?? null;
+        }
+      }
+    }
+
+    const [acceso] = await conn.query<ResultSetHeader>(
+      `INSERT INTO historial_accesos
+       (
+         resultado,
+         metodo_utilizado,
+         motivo_denegacion,
+         id_espacio,
+         id_usuario,
+         id_reservacion
+       )
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        resultado,
+        metodo,
+        motivo,
+        id_espacio,
+        id_usuario,
+        id_reservacion
+      ]
+    );
+
+    await conn.commit();
+
+    return {
+      acceso: resultado === "permitido",
+      resultado,
+      motivo,
+      id_acceso: acceso.insertId,
+      id_reservacion
+    };
+
+  } catch (error) {
+    await conn.rollback();
+    throw error;
   } finally {
     conn.release();
   }
