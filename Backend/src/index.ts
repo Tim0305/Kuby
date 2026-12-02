@@ -31,7 +31,7 @@ app.use("/api/accesos", accesosRouter); // <- Nueva ruta
 
 app.use(manejadorErrores); // siempre al final
 
-app.listen(3001, "127.0.0.1", () => {
+app.listen(3001, "0.0.0.0", () => {
   console.log("API en http://localhost:3001");
   iniciarTareaEstados();
 });
