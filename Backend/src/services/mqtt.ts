@@ -27,6 +27,14 @@ function temaPrefijado(prefijo: string, tema: string): string {
   return `${prefijo}/${tema}`;
 }
 
+function hexARgbMqtt(colorHex: string): string {
+  const limpio = colorHex.replace("#", "");
+  const r = Number.parseInt(limpio.slice(0, 2), 16);
+  const g = Number.parseInt(limpio.slice(2, 4), 16);
+  const b = Number.parseInt(limpio.slice(4, 6), 16);
+  return `rgb ${r} ${g} ${b}`;
+}
+
 async function resolverDeviceId(
   idEspacio: number,
   fallbackId: string,
@@ -299,7 +307,8 @@ function iniciarMqtt() {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      await cliente.publishAsync(temaPrefijado(`kuby/${deviceId}`, TEMAS.rgb), colorHex);
+      const payload = hexARgbMqtt(colorHex);
+      await cliente.publishAsync(temaPrefijado(`kuby/${deviceId}`, TEMAS.rgb), payload);
       return true;
     },
   };
