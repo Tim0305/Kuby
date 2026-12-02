@@ -13,6 +13,7 @@ import type { ConfiguracionCheckIn, Espacio, EstadoEspacio } from "@/lib/api"
 import { SpaceQRDialog } from "@/features/check-in-tools"
 import type { RemoteResult } from "@/hooks/use-remote"
 import { BookingDialog } from "@/features/reservations"
+import { SpaceDeviceControls } from "@/features/space-device-controls"
 import {
   ActionForm,
   Choice,
@@ -206,6 +207,7 @@ export function Spaces({
                   </>
                 )}
               </div>
+              {admin && <SpaceDeviceControls space={space} />}
             </CardContent>
           </Card>
         ))}

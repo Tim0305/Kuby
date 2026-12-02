@@ -43,4 +43,4 @@ Apply `Backend/db/migrations/001_check_in.sql` before running this version. Set 
 
 The role picker defaults to the checked-in database seed (`admin = 1`, `usuario = 2`) and uses role IDs observed in loaded users when available. If a deployment uses different IDs without any users assigned to those roles, update these defaults; the backend currently has no role-list endpoint.
 
-Credential enrollment, device registration, alerts, facial recognition, lighting/curtain controls, and preferences remain excluded because the backend does not expose the required APIs. Reservation purpose is omitted because the backend does not persist it.
+Credential enrollment, device registration, alerts, facial recognition, and personal preferences remain excluded because the backend does not expose the required APIs. Admins can send RGB, brightness, and curtain commands to the configured device from each cubicle card. Reservation purpose is omitted because the backend does not persist it.
