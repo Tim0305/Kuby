@@ -400,3 +400,17 @@ export async function uploadPhoto(id: number, photo: File): Promise<void> {
 }
 export const deletePhoto = (id: number) =>
   request<void>(`/usuarios/${id}/foto`, { method: "DELETE" })
+
+export type EstadoDispositivo = {
+  configurado: boolean
+  brokerConectado: boolean
+}
+export type ColorRgb = { red: number; green: number; blue: number }
+export const getDeviceStatus = (id: number, signal?: AbortSignal) =>
+  request<EstadoDispositivo>(`/espacios/${id}/dispositivo`, { signal })
+export const updateDeviceLevels = (
+  id: number,
+  data: { luz: number; cortina: number }
+) => request<{ publicado: boolean }>(`/espacios/${id}/dispositivo/niveles`, json("PUT", data))
+export const updateDeviceRgb = (id: number, data: ColorRgb) =>
+  request<{ publicado: boolean }>(`/espacios/${id}/dispositivo/rgb`, json("PUT", data))
