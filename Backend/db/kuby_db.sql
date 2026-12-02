@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Servidor: 127.0.0.1
--- Tiempo de generación: 13-11-2026 a las 15:53:23
+-- Tiempo de generación: 02-12-2026 a las 04:39:57
 -- Versión del servidor: 10.4.32-MariaDB
 -- Versión de PHP: 8.2.12
 
@@ -20,6 +20,25 @@ SET time_zone = "+00:00";
 --
 -- Base de datos: `kuby_db`
 --
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `configuracion_check_in`
+--
+
+CREATE TABLE `configuracion_check_in` (
+  `id` tinyint(4) NOT NULL CHECK (`id` = 1),
+  `minutos_antes` smallint(6) NOT NULL CHECK (`minutos_antes` between 0 and 180),
+  `minutos_despues` smallint(6) NOT NULL CHECK (`minutos_despues` between 0 and 180)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Volcado de datos para la tabla `configuracion_check_in`
+--
+
+INSERT INTO `configuracion_check_in` (`id`, `minutos_antes`, `minutos_despues`) VALUES
+(1, 0, 10);
 
 -- --------------------------------------------------------
 
@@ -75,20 +94,21 @@ CREATE TABLE `espacios` (
   `ubicacion` varchar(150) DEFAULT NULL,
   `capacidad` int(11) DEFAULT NULL,
   `estado_espacio` varchar(30) DEFAULT 'activo',
-  `ip_nodo_esp32` varchar(45) DEFAULT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+  `ip_nodo_esp32` varchar(45) DEFAULT NULL,
+  `token_check_in` char(36) NOT NULL
+) ;
 
 --
 -- Volcado de datos para la tabla `espacios`
 --
 
-INSERT INTO `espacios` (`id_espacio`, `nombre_espacio`, `ubicacion`, `capacidad`, `estado_espacio`, `ip_nodo_esp32`) VALUES
-(1, 'Cubiculo Alfa', 'Biblioteca Piso 2', 4, 'activo', NULL),
-(2, 'Cubiculo Alfa', 'Biblioteca Piso 2', 6, 'activo', NULL),
-(3, 'Cubiculo Alfa', 'Biblioteca Piso 2', 6, 'activo', NULL),
-(4, 'Cubiculo Alfa', 'Biblioteca Piso 2', 6, 'activo', NULL),
-(5, 'Cubiculo Alfa', 'Biblioteca Piso 2', 6, 'inactivo', NULL),
-(6, 'Cubículo Prueba', 'Biblioteca', 4, 'activo', NULL);
+INSERT INTO `espacios` (`id_espacio`, `nombre_espacio`, `ubicacion`, `capacidad`, `estado_espacio`, `ip_nodo_esp32`, `token_check_in`) VALUES
+(1, 'Cubiculo Alfa 1', 'Biblioteca Piso 2', 4, 'activo', NULL, '51795eb6-ede7-11f1-bba9-985f41737c73'),
+(2, 'Cubiculo Alfa 2', 'Biblioteca Piso 2', 6, 'activo', NULL, '5179666e-ede7-11f1-bba9-985f41737c73'),
+(3, 'Cubiculo Alfa 3', 'Biblioteca Piso 2', 6, 'activo', NULL, '517966cf-ede7-11f1-bba9-985f41737c73'),
+(4, 'Cubiculo Alfa 4', 'Biblioteca Piso 2', 6, 'activo', NULL, '517966fd-ede7-11f1-bba9-985f41737c73'),
+(5, 'Cubiculo Alfa 5', 'Biblioteca Piso 2', 6, 'inactivo', NULL, '51796727-ede7-11f1-bba9-985f41737c73'),
+(6, 'Cubículo Prueba', 'Biblioteca', 4, 'activo', NULL, '5179676a-ede7-11f1-bba9-985f41737c73');
 
 -- --------------------------------------------------------
 
@@ -193,6 +213,20 @@ INSERT INTO `lecturas_temperatura` (`id_lectura_temp`, `valor_temperatura`, `tim
 -- --------------------------------------------------------
 
 --
+-- Estructura de tabla para la tabla `preferencias_confort`
+--
+
+CREATE TABLE `preferencias_confort` (
+  `id_usuario` int(11) NOT NULL,
+  `color_hex` char(7) NOT NULL DEFAULT '#FFFFFF',
+  `posicion_cortina` tinyint(3) UNSIGNED NOT NULL DEFAULT 1,
+  `actualizado_en` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `luz_intensidad` tinyint(3) UNSIGNED NOT NULL DEFAULT 100
+) ;
+
+-- --------------------------------------------------------
+
+--
 -- Estructura de tabla para la tabla `preferencias_usuario`
 --
 
@@ -217,18 +251,19 @@ CREATE TABLE `reservaciones` (
   `estado_reservacion` enum('creada','activa','finalizada','cancelada','liberada') NOT NULL DEFAULT 'creada',
   `creado_en` timestamp NOT NULL DEFAULT current_timestamp(),
   `id_usuario` int(11) DEFAULT NULL,
-  `id_espacio` int(11) DEFAULT NULL
+  `id_espacio` int(11) DEFAULT NULL,
+  `check_in_en` datetime(3) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Volcado de datos para la tabla `reservaciones`
 --
 
-INSERT INTO `reservaciones` (`id_reservacion`, `fecha_hora_inicio`, `fecha_hora_fin`, `estado_reservacion`, `creado_en`, `id_usuario`, `id_espacio`) VALUES
-(1, '2026-11-10 18:00:00', '2026-11-12 17:59:00', 'cancelada', '2026-11-11 22:46:26', 2, 5),
-(2, '2026-11-11 17:13:30', '2026-11-11 19:12:30', 'finalizada', '2026-11-12 00:24:06', 2, 6),
-(3, '2026-11-11 17:13:30', '2026-11-11 19:12:30', 'finalizada', '2026-11-12 01:11:25', 2, 6),
-(4, '2026-11-13 19:16:29', '2026-11-13 20:16:29', 'cancelada', '2026-11-12 01:16:16', 2, 6);
+INSERT INTO `reservaciones` (`id_reservacion`, `fecha_hora_inicio`, `fecha_hora_fin`, `estado_reservacion`, `creado_en`, `id_usuario`, `id_espacio`, `check_in_en`) VALUES
+(1, '2026-11-10 18:00:00', '2026-11-12 17:59:00', 'cancelada', '2026-11-11 22:46:26', 2, 5, NULL),
+(2, '2026-11-11 17:13:30', '2026-11-11 19:12:30', 'finalizada', '2026-11-12 00:24:06', 2, 6, NULL),
+(3, '2026-11-11 17:13:30', '2026-11-11 19:12:30', 'finalizada', '2026-11-12 01:11:25', 2, 6, NULL),
+(4, '2026-11-13 19:16:29', '2026-11-13 20:16:29', 'cancelada', '2026-11-12 01:16:16', 2, 6, NULL);
 
 -- --------------------------------------------------------
 
@@ -267,18 +302,19 @@ CREATE TABLE `usuarios` (
   `foto` mediumblob DEFAULT NULL,
   `estatus` varchar(20) DEFAULT 'activo',
   `creado_en` timestamp NOT NULL DEFAULT current_timestamp(),
-  `id_rol` int(11) DEFAULT NULL
+  `id_rol` int(11) DEFAULT NULL,
+  `uid` varchar(30) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Volcado de datos para la tabla `usuarios`
 --
 
-INSERT INTO `usuarios` (`id_usuario`, `nombre`, `apellido`, `matricula`, `password_hash`, `foto`, `estatus`, `creado_en`, `id_rol`) VALUES
-(1, 'Ana', 'Admin', 'A00000001', '$2b$12$2fQuMtQY/mG1ZyvDvPAa.e4.ZfLUwsDVQT4Tf4RP.xzgSU/4J4JmK', NULL, 'activo', '2026-11-11 17:05:52', 1),
-(2, 'Luis Editado', 'Usuario', 'A00000002', '$2b$12$H9ByGO1g9ObbqYKhDwHwR.n2R9z97TDTGbdTCL3viCGUGfLQ.IV9m', NULL, 'activo', '2026-11-11 17:06:04', 2),
-(3, 'Pedro Editado', 'Otro', 'A00000003', '$2b$12$tHJtWaxfsyeKSgZWq699HedEqo5IVzbesPNXsi2a3Ok9HUaBPXuOC', NULL, 'activo', '2026-11-11 17:06:12', 2),
-(4, 'Super', 'Admin', 'A00000000', '$2b$12$2fQuMtQY/mG1ZyvDvPAa.e4.ZfLUwsDVQT4Tf4RP.xzgSU/4J4JmK', NULL, 'activo', '2026-11-13 14:52:56', 3);
+INSERT INTO `usuarios` (`id_usuario`, `nombre`, `apellido`, `matricula`, `password_hash`, `foto`, `estatus`, `creado_en`, `id_rol`, `uid`) VALUES
+(1, 'Ana', 'Admin', 'A00000001', '$2b$12$2fQuMtQY/mG1ZyvDvPAa.e4.ZfLUwsDVQT4Tf4RP.xzgSU/4J4JmK', NULL, 'activo', '2026-11-11 17:05:52', 1, NULL),
+(2, 'Luis Editado', 'Usuario', 'A00000002', '$2b$12$H9ByGO1g9ObbqYKhDwHwR.n2R9z97TDTGbdTCL3viCGUGfLQ.IV9m', NULL, 'activo', '2026-11-11 17:06:04', 2, NULL),
+(3, 'Pedro Editado', 'Otro', 'A00000003', '$2b$12$tHJtWaxfsyeKSgZWq699HedEqo5IVzbesPNXsi2a3Ok9HUaBPXuOC', NULL, 'activo', '2026-11-11 17:06:12', 2, NULL),
+(4, 'Super', 'Admin', 'A00000000', '$2b$12$2fQuMtQY/mG1ZyvDvPAa.e4.ZfLUwsDVQT4Tf4RP.xzgSU/4J4JmK', NULL, 'activo', '2026-11-13 14:52:56', 3, NULL);
 
 --
 -- Disparadores `usuarios`
@@ -360,6 +396,12 @@ DELIMITER ;
 --
 
 --
+-- Indices de la tabla `configuracion_check_in`
+--
+ALTER TABLE `configuracion_check_in`
+  ADD PRIMARY KEY (`id`);
+
+--
 -- Indices de la tabla `credenciales_qr`
 --
 ALTER TABLE `credenciales_qr`
@@ -379,7 +421,9 @@ ALTER TABLE `credenciales_rfid`
 -- Indices de la tabla `espacios`
 --
 ALTER TABLE `espacios`
-  ADD PRIMARY KEY (`id_espacio`);
+  ADD PRIMARY KEY (`id_espacio`),
+  ADD UNIQUE KEY `uq_espacios_check_in` (`token_check_in`),
+  ADD UNIQUE KEY `uq_espacios_nombre` (`nombre_espacio`);
 
 --
 -- Indices de la tabla `historial_accesos`
@@ -410,6 +454,12 @@ ALTER TABLE `lecturas_proximidad`
 ALTER TABLE `lecturas_temperatura`
   ADD PRIMARY KEY (`id_lectura_temp`),
   ADD KEY `id_espacio` (`id_espacio`);
+
+--
+-- Indices de la tabla `preferencias_confort`
+--
+ALTER TABLE `preferencias_confort`
+  ADD PRIMARY KEY (`id_usuario`);
 
 --
 -- Indices de la tabla `preferencias_usuario`
@@ -462,7 +512,7 @@ ALTER TABLE `credenciales_rfid`
 -- AUTO_INCREMENT de la tabla `espacios`
 --
 ALTER TABLE `espacios`
-  MODIFY `id_espacio` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=9;
+  MODIFY `id_espacio` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- AUTO_INCREMENT de la tabla `historial_accesos`
@@ -553,6 +603,12 @@ ALTER TABLE `lecturas_proximidad`
 --
 ALTER TABLE `lecturas_temperatura`
   ADD CONSTRAINT `lecturas_temperatura_ibfk_1` FOREIGN KEY (`id_espacio`) REFERENCES `espacios` (`id_espacio`) ON DELETE CASCADE;
+
+--
+-- Filtros para la tabla `preferencias_confort`
+--
+ALTER TABLE `preferencias_confort`
+  ADD CONSTRAINT `fk_preferencias_confort_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`) ON DELETE CASCADE;
 
 --
 -- Filtros para la tabla `preferencias_usuario`
