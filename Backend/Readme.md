@@ -32,6 +32,11 @@ Debe aparecer `API en http://localhost:3001`. Si falta una variable de entorno, 
 | `JWT_SECRET` | Cadena aleatoria larga para firmar las sesiones |
 | `SENSOR_API_KEY` | Clave compartida con los dispositivos (ESP32) |
 | `FRONTEND_URL` | Origen público del frontend, sin ruta; se usa para los QR y CORS. Por defecto `http://localhost:5173` solo para desarrollo local |
+| `MQTT_URL` | Broker MQTT, por ejemplo `mqtt://localhost:1883`. Si falta, el dispositivo MQTT queda deshabilitado |
+| `MQTT_USER` | Usuario del dispositivo backend |
+| `MQTT_PASSWORD` | Contraseña del dispositivo backend |
+| `MQTT_DEVICE_ID` | Identificador usado en `kuby/<id>/` y como client ID (por defecto `kuby-1`) |
+| `MQTT_SPACE_ID` | Cubículo asociado al dispositivo (por defecto `1`) |
 
 Para generar `JWT_SECRET` y `SENSOR_API_KEY`:
 
@@ -216,6 +221,9 @@ Todo exige sesión. Escribir es solo de admin.
 | GET | `/api/espacios/:id` | Sesión | Un cubículo |
 | GET | `/api/espacios/:id/estado` | Sesión | Última lectura de cada sensor del cubículo |
 | GET | `/api/espacios/:id/qr` | Admin | Devuelve `{ url, svg }`; con `?descargar=1` descarga el SVG como archivo adjunto |
+| GET | `/api/espacios/:id/dispositivo` | Admin | Estado de conexión MQTT del dispositivo configurado |
+| PUT | `/api/espacios/:id/dispositivo/niveles` | Admin | Cambiar brillo y cortina por MQTT |
+| PUT | `/api/espacios/:id/dispositivo/rgb` | Admin | Cambiar el color de la luz por MQTT |
 | POST | `/api/espacios` | Admin | Crear cubículo |
 | PATCH | `/api/espacios/:id` | Admin | Modificar cubículo |
 | DELETE | `/api/espacios/:id` | Admin | Baja lógica (`estado_espacio = inactivo`) |
@@ -244,6 +252,14 @@ Todo exige sesión. Escribir es solo de admin.
 - Solo se puede reservar un cubículo en estado `activo`.
 
 **Estado de sensores** (`GET /api/espacios/:id/estado`): lista con la última lectura de temperatura, humedad y proximidad, la más reciente primero. Es una lista vacía si el cubículo aún no tiene lecturas.
+
+**Color de la luz** (`PUT /api/espacios/:id/dispositivo/rgb`): requiere un dispositivo MQTT configurado para ese cubículo. Cada canal es un entero de `0` a `255`; el backend publica `red green blue` en `kuby/<MQTT_DEVICE_ID>/rgb`.
+
+```json
+{ "red": 255, "green": 120, "blue": 0 }
+```
+
+La respuesta `202` indica que la orden se publicó en el broker; el ESP32 debe estar conectado para aplicarla.
 
 ```json
 [

@@ -5,6 +5,8 @@
 #include "config.h"
 #include "Kuby.h"
 #include "topicos_mqtt.h"
+#include "logica/acceso.h"
+#include "peticiones.h"
 
 static WiFiClient network;
 static PubSubClient mqtt(network);
@@ -34,6 +36,22 @@ static void onMqttMessage(char *receivedTopic, byte *payload, unsigned int lengt
     if (!name.startsWith(prefix))
         return;
     name.remove(0, prefix.length());
+
+    if (name.startsWith(TOPIC_ACCESS_RESPONSE))
+    {
+        receiveAccessResponse(parseRequestResult(value));
+        return;
+    }
+    if (name.startsWith(TOPIC_HOURS_RESPONSE))
+    {
+        receiveAvailableHours(value);
+        return;
+    }
+    if (name.startsWith(TOPIC_RESERVATION_RESPONSE))
+    {
+        receiveReservationResponse(parseRequestResult(value));
+        return;
+    }
 
     executeCommand(name, value);
 }

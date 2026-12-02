@@ -7,8 +7,7 @@
 // get...Request:  pide datos al backend.
 // send...Request: envia datos al backend.
 //
-// POR AHORA las respuestas estan escritas a mano (hardcoded) para probar en
-// local. Despues se cambia el cuerpo de cada funcion por la logica de MQTT.
+// Las respuestas llegan por MQTT a las funciones receive* de logica/acceso.h.
 // -----------------------------------------------------------------------------
 
 // Resultado de una peticion.

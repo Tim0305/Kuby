@@ -1,5 +1,17 @@
 #include "peticiones.h"
 #include "logica/acceso.h"
+#include "conexion_mqtt.h"
+#include "topicos_mqtt.h"
+#include <esp_random.h>
+
+static String createRequestId()
+{
+    char id[17];
+    snprintf(id, sizeof(id), "%08x%08x",
+             (uint32_t)esp_random(),
+             (uint32_t)esp_random());
+    return String(id);
+}
 
 RequestResult parseRequestResult(const String &value)
 {
@@ -14,11 +26,9 @@ RequestResult parseRequestResult(const String &value)
 // MQTT: publicar "<id> <uid>" en "auth/solicitud"; respuesta en "auth/respuesta/<id>".
 bool getAccessRequest(const String &uid)
 {
-    Serial.println("Peticion: acceso de " + uid + " (hardcoded)");
-
-    // Para probar otros casos: RequestResult::DENIED o RequestResult::SERVER_ERROR
-    receiveAccessResponse(RequestResult::APPROVED);
-    return true;
+    String id = createRequestId();
+    Serial.println("Peticion: acceso de " + uid);
+    return publishMessage(TOPIC_ACCESS_REQUEST, id + " " + uid);
 }
 
 // Cubiculo disponible: pide por cuantas horas esta libre desde ahora.
@@ -26,11 +36,9 @@ bool getAccessRequest(const String &uid)
 // respuesta en "disponibilidad/respuesta/<id>".
 bool getAvailableHoursRequest(const String &uid)
 {
-    Serial.println("Peticion: horas disponibles para " + uid + " (hardcoded)");
-
-    // Para probar otros casos: "denegado", "error" o "" (sin horas libres)
-    receiveAvailableHours("1 2 3");
-    return true;
+    String id = createRequestId();
+    Serial.println("Peticion: horas disponibles para " + uid);
+    return publishMessage(TOPIC_HOURS_REQUEST, id + " " + uid);
 }
 
 // Crea la reservacion desde ahora por "hours" horas.
@@ -38,17 +46,21 @@ bool getAvailableHoursRequest(const String &uid)
 // respuesta en "reservacion/respuesta/<id>".
 bool sendReservationRequest(const String &uid, int hours)
 {
-    Serial.printf("Peticion: reservar %d h para %s (hardcoded)\n", hours, uid.c_str());
-
-    // Para probar otros casos: RequestResult::DENIED o RequestResult::SERVER_ERROR
-    receiveReservationResponse(RequestResult::APPROVED);
-    return true;
+    if (hours < 1 || hours > 24)
+        return false;
+    String id = createRequestId();
+    Serial.printf("Peticion: reservar %d h para %s\n", hours, uid.c_str());
+    return publishMessage(TOPIC_RESERVATION_REQUEST,
+                          id + " " + uid + " " + String(hours));
 }
 
 // Envia la temperatura y la humedad.
 // MQTT: publicar {"temperatura":24.0,"humedad":50.0} en "telemetria".
 void sendReadingRequest(float temperature, float humidity)
 {
-    Serial.printf("Peticion: lectura %.1f C, %.1f %% (hardcoded, no se envia)\n",
-                  temperature, humidity);
+    char payload[64];
+    snprintf(payload, sizeof(payload),
+             "{\"temperatura\":%.1f,\"humedad\":%.1f}",
+             temperature, humidity);
+    publishMessage(TOPIC_TELEMETRY, payload);
 }

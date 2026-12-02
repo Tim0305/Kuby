@@ -98,12 +98,11 @@ Otros archivos:
 - `include/pins.h`: todos los pines (no se modifico).
 - `esp_sr_16_kuby.csv`: tabla de particiones del entorno `kuby` (ver abajo).
 
-## MQTT (PENDIENTE de confirmar con el backend)
+## MQTT
 
 Todos los topicos empiezan con `kuby/<MQTT_DEVICE_ID>/`. Se cambian en
-`src/comunicacion/topicos_mqtt.h`. Los de telemetria, solicitud y `niveles` ya coinciden con
-`Backend/src/services/mqtt.ts`; los demas son nuevos y el backend todavia no los
-publica.
+`src/comunicacion/topicos_mqtt.h`. Las solicitudes se enviaron al backend con un id
+de correlacion de 16 caracteres hexadecimales.
 
 | Topico | Direccion | Mensaje |
 | --- | --- | --- |
@@ -125,9 +124,8 @@ Resultados (`RequestResult` en `peticiones.h`): `ok`/`true` = aprobado; `error` 
 fallo del backend (la OLED muestra "Error del servidor"); cualquier otro texto =
 denegado. Si no llega una respuesta en 5 s, la solicitud se cancela con dos pitidos.
 
-El backend todavia no tiene `disponibilidad/*` ni `reservacion/*`. Cuando cree
-una reservacion desde `reservacion/solicitud`, no hace falta que envie
-`reservado true`: la ESP32 ya marco el cubiculo como ocupado.
+Cuando el backend crea una reservacion desde `reservacion/solicitud`, la ESP32
+marca el cubiculo como ocupado en cuanto recibe `ok`.
 
 ## Estados del cubiculo
 
@@ -139,21 +137,11 @@ una reservacion desde `reservacion/solicitud`, no hace falta que envie
 
 ## Probar sin backend
 
-### Peticiones hardcoded
+### Peticiones por MQTT
 
-Por ahora `comunicacion/peticiones.cpp` no usa MQTT: cada funcion responde con
-un valor fijo en el mismo momento, sin Wi-Fi ni backend.
-
-| Funcion | Tipo | Respuesta fija |
-| --- | --- | --- |
-| `getAccessRequest(uid)` | Pide si la tarjeta puede entrar (cubiculo reservado) | `RequestResult::APPROVED` |
-| `getAvailableHoursRequest(uid)` | Pide las horas libres | `"1 2 3"` |
-| `sendReservationRequest(uid, horas)` | Envia la reservacion | `RequestResult::APPROVED` |
-| `sendReadingRequest(temp, hum)` | Envia la telemetria | Solo la imprime |
-
-Para probar otros casos, cambia el valor fijo de la funcion (`DENIED`,
-`SERVER_ERROR`, `"denegado"`, `"error"` o `""`). Cada funcion tiene un comentario
-con el topico MQTT que debe usar cuando se cambie por la logica real.
+`comunicacion/peticiones.cpp` publica solicitudes reales cuando el Wi-Fi y el broker
+estan disponibles. Sin conexion, las funciones regresan `false` y la interfaz informa
+que no pudo enviar la peticion.
 
 ### Monitor serial
 
