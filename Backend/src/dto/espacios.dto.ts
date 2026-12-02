@@ -38,6 +38,7 @@ export type EspacioPublico = {
   ip_nodo_esp32: string | null;
   estado_espacio: string;
   creado_en: Date;
+  token_check_in: string;
 };
 
 export function aEspacioPublico(f: RowDataPacket): EspacioPublico {
@@ -49,5 +50,6 @@ export function aEspacioPublico(f: RowDataPacket): EspacioPublico {
     ip_nodo_esp32: f.ip_nodo_esp32 ?? null,
     estado_espacio: f.estado_espacio,
     creado_en: f.creado_en,
+    token_check_in: f.token_check_in,
   };
 }

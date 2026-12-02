@@ -1,4 +1,5 @@
 import { Router } from "express";
+import crypto from "node:crypto";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
 import { pool } from "../db.js";
 import { requireAdmin, requireAuth } from "../middleware/auth.js";
@@ -62,16 +63,47 @@ espaciosRouter.get("/:id/estado", validarId, async (req, res) => {
 });
 
 // ---------- Crear espacio (Solo Admin) ----------
-espaciosRouter.post("/", requireAdmin, validarBody(CrearEspacioDto), async (req, res) => {
-  const { nombre_espacio, ubicacion, capacidad, ip_nodo_esp32, estado_espacio } = req.body as CrearEspacioDto;
+espaciosRouter.post(
+  "/",
+  requireAdmin,
+  validarBody(CrearEspacioDto),
+  async (req, res) => {
+    const {
+      nombre_espacio,
+      ubicacion,
+      capacidad,
+      ip_nodo_esp32,
+      estado_espacio
+    } = req.body as CrearEspacioDto;
 
-  const [resultado] = await pool.query<ResultSetHeader>(
-    `INSERT INTO espacios (nombre_espacio, ubicacion, capacidad, ip_nodo_esp32, estado_espacio)
-     VALUES (?, ?, ?, ?, ?)`,
-    [nombre_espacio, ubicacion ?? null, capacidad, ip_nodo_esp32 ?? null, estado_espacio]
-  );
-  res.status(201).json({ id_espacio: resultado.insertId });
-});
+    const tokenCheckIn = crypto.randomUUID();
+
+    const [resultado] = await pool.query<ResultSetHeader>(
+      `INSERT INTO espacios
+       (
+         nombre_espacio,
+         ubicacion,
+         capacidad,
+         ip_nodo_esp32,
+         estado_espacio,
+         token_check_in
+       )
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        nombre_espacio,
+        ubicacion ?? null,
+        capacidad,
+        ip_nodo_esp32 ?? null,
+        estado_espacio,
+        tokenCheckIn
+      ]
+    );
+
+    res.status(201).json({
+      id_espacio: resultado.insertId
+    });
+  }
+);
 
 // ---------- Modificar espacio (Solo Admin) ----------
 espaciosRouter.patch("/:id", requireAdmin, validarId, validarBody(ActualizarEspacioDto), async (req, res) => {
