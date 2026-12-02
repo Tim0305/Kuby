@@ -11,6 +11,9 @@ import {
 import { ApiError, getCurrentUser } from "@/lib/api"
 import type { Usuario } from "@/lib/api"
 import { authRedirect } from "@/lib/auth-routing"
+import { checkInQR } from "@/lib/api";
+import { getPendingCheckIn } from "@/lib/auth-routing";
+import { useRef } from "react";
 
 const App = lazy(() => import("@/App"))
 
@@ -22,6 +25,9 @@ type Session =
 export default function AppRoot() {
   const [session, setSession] = useState<Session>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
+  const [qrResult, setQrResult] = useState<{ ok: boolean; message: string } | null>(null);
+
+  const qrProcesado = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController()
@@ -58,6 +64,44 @@ export default function AppRoot() {
     void restoreSession()
     return () => controller.abort()
   }, [attempt])
+
+  useEffect(() => {
+  if (session.status !== "ready" || !session.user) return;
+
+  const token = getPendingCheckIn();
+
+  if (!token || qrProcesado.current) return;
+
+  qrProcesado.current = true;
+
+  async function procesarQR() {
+    try {
+      const resultado = await checkInQR(token!);
+
+      setQrResult({
+        ok: resultado.acceso,
+        message: resultado.mensaje
+      });
+    } catch (error) {
+      setQrResult({
+        ok: false,
+        message:
+          error instanceof Error
+            ? error.message
+            : "No se pudo procesar el QR."
+      });
+    } finally {
+      sessionStorage.removeItem("pendingCheckIn");
+
+      const url = new URL(window.location.href);
+      url.searchParams.delete("checkin");
+
+      window.history.replaceState({}, "", url);
+    }
+  }
+
+  void procesarQR();
+}, [session]);
 
   if (session.status === "loading") {
     return (
@@ -105,6 +149,36 @@ export default function AppRoot() {
       />
     )
   }
+
+  if (qrResult) {
+  return (
+    <AuthShell>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            {qrResult.ok
+              ? "¡Check-in exitoso!"
+              : "No se pudo registrar la entrada"}
+          </CardTitle>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          <p role="status">{qrResult.message}</p>
+
+          <Button
+            className="w-full"
+            onClick={() => {
+              setQrResult(null);
+              window.location.replace("/");
+            }}
+          >
+            Continuar
+          </Button>
+        </CardContent>
+      </Card>
+    </AuthShell>
+  );
+}
 
   return (
     <Suspense

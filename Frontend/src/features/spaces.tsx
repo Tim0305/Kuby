@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { QRCodeSVG } from "qrcode.react"
 import { MapPinIcon, PlusIcon, UsersIcon } from "@phosphor-icons/react"
 import {
   Button,
@@ -8,7 +9,12 @@ import {
   CardTitle,
   Input
 } from "@/components/ui"
-import { createSpace, deactivateSpace, updateSpace } from "@/lib/api"
+import {
+  checkInWeb,
+  createSpace,
+  deactivateSpace,
+  updateSpace
+} from "@/lib/api"
 import type { Espacio, EstadoEspacio } from "@/lib/api"
 import type { RemoteResult } from "@/hooks/use-remote"
 import { BookingDialog } from "@/features/reservations"
@@ -50,7 +56,8 @@ function SpaceEditor({
             ubicacion: text(values, "location"),
             capacidad: Number(values.get("capacity")),
             ip_nodo_esp32: text(values, "ip"),
-            estado_espacio: status
+            estado_espacio: status,
+            token_check_in: space?.token_check_in ?? crypto.randomUUID()
           }
           if (space) await updateSpace(space.id_espacio, data)
           else await createSpace(data)
@@ -183,6 +190,28 @@ export function Spaces({
                     ? "Reservar cubículo"
                     : "No disponible"}
                 </Button>
+
+                <Button
+                  variant="outline"
+                  className="w-full md:w-auto"
+                  disabled={space.estado_espacio !== "activo"}
+                  onClick={async () => {
+                    try {
+                      const result = await checkInWeb(space.id_espacio)
+                      window.alert(result.mensaje)
+                      onChange()
+                    } catch (error) {
+                      window.alert(
+                        error instanceof Error
+                          ? error.message
+                          : "No se pudo registrar la entrada."
+                      )
+                    }
+                  }}
+                >
+                  Registrar entrada
+                </Button>
+
                 {admin && (
                   <>
                     <Button variant="outline" className="flex-1 md:flex-none" onClick={() => setEditor(space)}>
@@ -199,6 +228,30 @@ export function Spaces({
                   </>
                 )}
               </div>
+
+              {/* <--- AQUÍ SE AGREGÓ EL BLOQUE DEL CÓDIGO QR ---> */}
+              {admin && (
+                <div className="flex flex-col items-center gap-2 rounded-lg border p-4">
+                  <p className="font-medium">
+                    QR de {space.nombre_espacio}
+                  </p>
+
+                  <QRCodeSVG
+                    value={`${window.location.origin}/?checkin=${space.token_check_in}`}
+                    size={180}
+                    level="H"
+                    includeMargin
+                  />
+
+                  <Button
+                    variant="outline"
+                    onClick={() => window.print()}
+                  >
+                    Imprimir QR
+                  </Button>
+                </div>
+              )}
+              {/* <--- FIN DEL BLOQUE AGREGADO ---> */}
             </CardContent>
           </Card>
         ))}

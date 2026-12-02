@@ -222,6 +222,7 @@ export type Espacio = {
   ip_nodo_esp32: string | null
   estado_espacio: EstadoEspacio
   creado_en: string
+  token_check_in: string
 }
 export type DatosEspacio = Omit<
   Espacio,
@@ -359,6 +360,31 @@ export const getAccessHistory = (
   filters: FiltrosAccesos,
   signal?: AbortSignal
 ) => request<PaginaAccesos>(`/accesos${query(filters)}`, { signal })
+
+export type ResultadoCheckIn = {
+  acceso: boolean;
+  mensaje: string;
+};
+
+export async function checkInWeb(
+  id_espacio: number
+): Promise<ResultadoCheckIn> {
+  return request("/accesos/web", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id_espacio })
+  });
+}
+
+export async function checkInQR(
+  token_check_in: string
+): Promise<ResultadoCheckIn> {
+  return request("/accesos/qr", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token_check_in })
+  });
+}
 
 export type CambiosPerfil = {
   nombre?: string
