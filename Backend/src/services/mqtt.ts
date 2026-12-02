@@ -27,6 +27,24 @@ function temaPrefijado(prefijo: string, tema: string): string {
   return `${prefijo}/${tema}`;
 }
 
+async function resolverDeviceId(
+  idEspacio: number,
+  fallbackId: string,
+  fallbackEspacio: number
+): Promise<string | null> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    "SELECT mqtt_device_id FROM dispositivos_mqtt WHERE id_espacio = ? AND activo = TRUE LIMIT 1",
+    [idEspacio]
+  );
+  if (rows[0]?.mqtt_device_id) {
+    return rows[0].mqtt_device_id as string;
+  }
+  if (idEspacio === fallbackEspacio) {
+    return fallbackId;
+  }
+  return null;
+}
+
 async function encontrarUsuarioRfid(credencial: string): Promise<CredencialActiva | null> {
   const [filas] = await pool.query<RowDataPacket[]>(
     `SELECT cr.id_usuario, cr.activa, u.estatus
@@ -277,9 +295,12 @@ function iniciarMqtt() {
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
       await cliente.publishAsync(temaPrefijado(prefijo, TEMAS.niveles), `${luz} ${cortina}`);
     },
-    async publicarRgb(red: number, green: number, blue: number) {
+    async publicarRgb(idEspacio: number, colorHex: string): Promise<boolean> {
+      const deviceId = await resolverDeviceId(idEspacio, id, espacio);
+      if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      await cliente.publishAsync(temaPrefijado(prefijo, TEMAS.rgb), `${red} ${green} ${blue}`);
+      await cliente.publishAsync(temaPrefijado(`kuby/${deviceId}`, TEMAS.rgb), colorHex);
+      return true;
     },
   };
 }
