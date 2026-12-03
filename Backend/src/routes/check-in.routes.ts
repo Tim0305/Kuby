@@ -124,6 +124,13 @@ checkInRouter.post("/:token", validarBody(CheckInDto), async (req, res) => {
     await conn.commit();
     committed = true;
     await dispositivoMqtt?.sincronizarCubiculo(espacio.id_espacio, true);
+    if (dispositivoMqtt) {
+      try {
+        await dispositivoMqtt.publicarApertura(espacio.id_espacio);
+      } catch (error) {
+        console.error("MQTT: no se pudo publicar la apertura de puerta", error);
+      }
+    }
     res.json(aReservacionPublica(rows[0]));
   } finally {
     // Also releases locks on validation errors or an unexpected failure.

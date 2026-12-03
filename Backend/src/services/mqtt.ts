@@ -19,6 +19,7 @@ const TEMAS = {
   estadoSolicitud: "estado/solicitud",
   estado: "estado",
   reservado: "reservado",
+  puerta: "puerta",
   niveles: "niveles",
   brillo: "brillo",
   cortina: "cortina",
@@ -601,6 +602,17 @@ function iniciarMqtt() {
       await cliente.publishAsync(
         temaPrefijado(`kuby/${deviceId}`, TEMAS.rgb),
         payload,
+      );
+      return true;
+    },
+
+    async publicarApertura(idEspacio: number): Promise<boolean> {
+      const deviceId = await resolverDeviceId(idEspacio, id, espacio);
+      if (!deviceId) return false;
+      if (!listo || !cliente.connected) throw new Error("Broker desconectado");
+      await cliente.publishAsync(
+        temaPrefijado(`kuby/${deviceId}`, TEMAS.puerta),
+        "abrir",
       );
       return true;
     },
