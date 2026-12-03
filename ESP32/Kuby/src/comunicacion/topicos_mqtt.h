@@ -18,5 +18,4 @@ constexpr char TOPIC_RGB[] = "rgb";                                     // "255 
 constexpr char TOPIC_BRIGHTNESS[] = "brillo";                           // "0" a "100"
 constexpr char TOPIC_CURTAIN[] = "cortina";                             // "0" a "100"
 constexpr char TOPIC_LEVELS[] = "niveles";                              // "<luz> <cortina>" (formato actual del backend)
-constexpr char TOPIC_STATUS[] = "estado";                               // "disponible" / "ocupado"
-constexpr char TOPIC_RESERVED[] = "reservado";                          // "true" / "false". "true" cierra el seguro
+constexpr char TOPIC_STATUS[] = "estado";                               // "disponible" / "reservado" / "ocupado"

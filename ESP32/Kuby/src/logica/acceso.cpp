@@ -1,11 +1,13 @@
 #include "acceso.h"
-#include "actuadores/buzzer.h"
-#include "actuadores/seguro.h"
 #include "comunicacion/peticiones.h"
 #include "config.h"
+#include "cubiculo.h"
 #include "interfaz/menu.h"
 #include "Kuby.h"
 #include "sensores/lector_nfc.h"
+
+// Solo lleva el paso del acceso (tarjeta -> peticion -> respuesta) y, al
+// terminar, llama las acciones de cubiculo.cpp (letUserIn, rejectUser).
 
 // Paso en el que va el acceso
 enum AccessState
@@ -21,27 +23,23 @@ static AccessState state = STATE_IDLE;
 static String cardUid; // Tarjeta del usuario que esta reservando
 static unsigned long requestTime = 0;
 
-static void rejectAccess(const char *reason)
+// Terminan el acceso: vuelven a esperar tarjetas y llaman la accion del cubiculo.
+static void finishRejected(const char *reason, const char *screenMessage = nullptr)
 {
-    Serial.println(String("Acceso: ") + reason);
-    playRejectedSound();
     state = STATE_IDLE;
+    rejectUser(reason, screenMessage);
 }
 
-// El backend respondio "error": se avisa en la OLED y se rechaza.
-static void rejectServerError()
+static void finishApproved(const char *screenMessage = nullptr)
 {
-    showMessage("Error del servidor");
-    rejectAccess("error del servidor, intenta de nuevo");
+    state = STATE_IDLE;
+    letUserIn(screenMessage);
 }
 
-// Abre el seguro y marca el cubiculo como ocupado.
-static void letUserIn()
+// El backend respondio "error"
+static void finishServerError()
 {
-    playAcceptedSound();
-    openLock();
-    kuby.status = KubyStatus::OCCUPIED;
-    state = STATE_IDLE;
+    finishRejected("error del servidor, intenta de nuevo", "Error del servidor");
 }
 
 static bool isWaitingResponse()
@@ -62,7 +60,7 @@ static void handleCard(const String &uid)
         state = STATE_WAITING_ACCESS;
         Serial.println("Acceso: pidiendo acceso...");
         if (!getAccessRequest(uid))
-            rejectAccess("no se pudo enviar la solicitud");
+            finishRejected("no se pudo enviar la solicitud");
     }
     else
     {
@@ -71,10 +69,7 @@ static void handleCard(const String &uid)
         showMessage("Consultando...");
         Serial.println("Acceso: pidiendo horas disponibles...");
         if (!getAvailableHoursRequest(uid))
-        {
-            showMessage("Sin conexion");
-            rejectAccess("no se pudo pedir las horas");
-        }
+            finishRejected("no se pudo pedir las horas", "Sin conexion");
     }
 }
 
@@ -83,9 +78,10 @@ void updateAccess()
     // Si el backend no responde a tiempo, se cancela.
     if (isWaitingResponse() && millis() - requestTime >= ACCESS_RESPONSE_TIMEOUT_MS)
     {
-        if (state != STATE_WAITING_ACCESS)
-            showMessage("Sin respuesta");
-        rejectAccess("sin respuesta del backend");
+        if (state == STATE_WAITING_ACCESS)
+            finishRejected("sin respuesta del backend");
+        else
+            finishRejected("sin respuesta del backend", "Sin respuesta");
         return;
     }
 
@@ -112,18 +108,18 @@ void receiveAccessResponse(RequestResult result)
 
     if (result == RequestResult::SERVER_ERROR)
     {
-        rejectServerError();
+        finishServerError();
         return;
     }
     if (result == RequestResult::DENIED)
     {
-        rejectAccess("denegado");
+        finishRejected("denegado");
         return;
     }
 
-    // Reservado -> ocupado (letUserIn cambia el estado)
+    // Reservado -> ocupado
     Serial.println("Acceso: aprobado");
-    letUserIn();
+    finishApproved();
 }
 
 void receiveAvailableHours(const String &value)
@@ -133,13 +129,12 @@ void receiveAvailableHours(const String &value)
 
     if (parseRequestResult(value) == RequestResult::SERVER_ERROR)
     {
-        rejectServerError();
+        finishServerError();
         return;
     }
     if (value == "denegado" || value == "false")
     {
-        showMessage("Acceso denegado");
-        rejectAccess("credencial no valida");
+        finishRejected("credencial no valida", "Acceso denegado");
         return;
     }
 
@@ -160,8 +155,7 @@ void receiveAvailableHours(const String &value)
 
     if (count == 0)
     {
-        showMessage("Sin horas libres");
-        rejectAccess("no hay horas disponibles");
+        finishRejected("no hay horas disponibles", "Sin horas libres");
         return;
     }
 
@@ -182,10 +176,7 @@ void confirmReservation(int hours)
     Serial.printf("Acceso: reservando %d h...\n", hours);
 
     if (!sendReservationRequest(cardUid, hours))
-    {
-        showMessage("Sin conexion");
-        rejectAccess("no se pudo enviar la reservacion");
-    }
+        finishRejected("no se pudo enviar la reservacion", "Sin conexion");
 }
 
 void cancelReservation()
@@ -204,17 +195,15 @@ void receiveReservationResponse(RequestResult result)
 
     if (result == RequestResult::SERVER_ERROR)
     {
-        rejectServerError();
+        finishServerError();
         return;
     }
     if (result == RequestResult::DENIED)
     {
-        showMessage("No se pudo reservar");
-        rejectAccess("el backend no creo la reservacion");
+        finishRejected("el backend no creo la reservacion", "No se pudo reservar");
         return;
     }
 
     Serial.println("Acceso: reservacion creada");
-    showMessage("Cubiculo abierto");
-    letUserIn();
+    finishApproved("Cubiculo abierto");
 }

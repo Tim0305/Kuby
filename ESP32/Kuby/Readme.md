@@ -10,9 +10,9 @@ camara, ver abajo).
 | --- | --- |
 | Temperatura y humedad | El DHT11 se lee cada 2 s y `sendReadingRequest()` se llama **cada minuto**. Por ahora solo imprime la lectura en el monitor serial (hardcoded). |
 | Estado del cubiculo | `kuby.status` (`KubyStatus::AVAILABLE`, `RESERVED` u `OCCUPIED`). LED RGB **verde** = disponible, **rojo** = reservado u ocupado. |
-| Reservacion | El backend envia `reservado true` por MQTT: el estado pasa a `RESERVED` y se cierra el seguro. Si el cubiculo esta ocupado, se ignora. |
+| Reservacion | El backend envia `estado reservado` por MQTT: el estado pasa a `RESERVED` y se cierra el seguro. Si el cubiculo esta ocupado, se ignora. |
 | Tarjeta NFC | **Reservado:** se envia una solicitud de acceso con el UID; si se aprueba, pasa de reservado a **ocupado**. **Disponible:** se piden las horas libres y el usuario reserva en la OLED (ver "Reservar en el cubiculo"). **Ocupado:** las tarjetas se ignoran. |
-| Seguro (servo) | Candado del cubiculo. Se abre (180°) cuando el acceso o la reservacion se aprueban y el cubiculo pasa a **ocupado**. No se cierra solo: lo cierra una reservacion nueva (`reservado true`). |
+| Seguro (servo) | Candado del cubiculo. Se abre (180°) cuando el acceso o la reservacion se aprueban y el cubiculo pasa a **ocupado**. No se cierra solo: lo cierra una reservacion nueva (`estado reservado`). |
 | Tira LED | Recibe color RGB y brillo (0-100 %) por MQTT o por voz. |
 | Cortina | El motor a pasos mueve la cortina a un porcentaje (0 % cerrada, 100 % abierta). |
 | Comandos de voz | Microfono INMP441 + ESP_SR, sin internet. Solo con el cubiculo ocupado: se dice **"Hi ESP"**, la tira LED muestra una animacion y se pueden decir varios comandos. Frases en `src/comandos_voz.h`. |
@@ -53,7 +53,7 @@ src/
 ├── sensores/       sensor_ambiente, lector_nfc
 ├── actuadores/     seguro, cortina, tira_led, led_estado, buzzer
 ├── comunicacion/   conexion_mqtt, peticiones, topicos_mqtt, voz
-├── logica/         acceso, comandos
+├── logica/         cubiculo, acceso, comandos
 └── interfaz/       menu
 ```
 
@@ -84,11 +84,12 @@ el backend.
 | `actuadores/seguro.h/.cpp` | Servo del seguro (candado) con LEDC, sin biblioteca: `openLock()` / `closeLock()`. |
 | `actuadores/buzzer.h/.cpp` | Sonidos de aceptado / rechazado. Sin `delay()`: el segundo pitido lo toca `updateBuzzer()`. |
 | `sensores/lector_nfc.h/.cpp` | PN532 por I2C (`Wire`) con el pin IRQ: no bloquea `loop()`. Devuelve el UID en hexadecimal. |
-| `logica/acceso.h/.cpp` | Logica de la tarjeta: acceso con reservacion o reservar en el momento, y abrir el seguro. |
+| `logica/cubiculo.h/.cpp` | **Acciones del cubiculo**: la logica que junta los modulos y cambia `kuby.status` (`letUserIn`, `rejectUser`, `setCubicleStatus`, luz y cortina). Es el unico archivo que mueve los actuadores. |
+| `logica/acceso.h/.cpp` | Paso del acceso con la tarjeta (peticion -> respuesta -> horas -> reservacion). Al terminar llama `letUserIn()` o `rejectUser()` de `cubiculo`. |
 | `comunicacion/conexion_mqtt.h/.cpp` | Wi-Fi, MQTT, publicaciones y suscripciones. `isTimeToSendReading()` decide cuando enviar la telemetria (cada `DHT_SEND_INTERVAL_MS`). |
 | `comunicacion/peticiones.h/.cpp` | **Todas las peticiones al backend**: `getAccessRequest`, `getAvailableHoursRequest`, `sendReservationRequest`, `sendReadingRequest`. Por ahora con respuestas hardcoded. |
 | `comunicacion/topicos_mqtt.h` | Nombres de todos los topicos MQTT. |
-| `logica/comandos.h/.cpp` | Ejecuta comandos `<nombre> <valor>` que llegan por MQTT o por el monitor serial. |
+| `logica/comandos.h/.cpp` | Reconoce los comandos `<nombre> <valor>` (MQTT o monitor serial) y llama la accion de `cubiculo`. |
 | `comandos_voz.h` | **Tabla de comandos de voz** (en la raiz de `src/`). |
 | `comunicacion/voz.h/.cpp` | Microfono INMP441 y ESP_SR: palabra de activacion, comandos y pausa cuando el cubiculo no esta ocupado. |
 | `interfaz/menu.h/.cpp` | OLED SSD1306 (`Wire1`) y encoder: lista de horas, confirmacion y mensajes. |
@@ -117,8 +118,7 @@ de correlacion de 16 caracteres hexadecimales.
 | `brillo` | backend -> ESP32 | `0` a `100` |
 | `cortina` | backend -> ESP32 | `0` a `100` |
 | `niveles` | backend -> ESP32 | `<luz> <cortina>`, formato actual del backend |
-| `estado` | backend -> ESP32 | `disponible` / `ocupado` |
-| `reservado` | backend -> ESP32 | `true` / `false`. `true` cierra el seguro si el cubiculo no esta ocupado |
+| `estado` | backend -> ESP32 | `disponible` / `reservado` / `ocupado`. `reservado` cierra el seguro si el cubiculo no esta ocupado |
 
 Resultados (`RequestResult` en `peticiones.h`): `ok`/`true` = aprobado; `error` =
 fallo del backend (la OLED muestra "Error del servidor"); cualquier otro texto =
@@ -131,8 +131,8 @@ marca el cubiculo como ocupado en cuanto recibe `ok`.
 
 | Estado | LED | Al acercar la tarjeta | Como se llega |
 | --- | --- | --- | --- |
-| `AVAILABLE` | Verde | Menu de horas en la OLED | Al encender, `estado disponible` o `reservado false` |
-| `RESERVED` | Rojo | Solicitud de acceso; si se aprueba, abre el seguro | `reservado true` (si no esta ocupado). Cierra el seguro |
+| `AVAILABLE` | Verde | Menu de horas en la OLED | Al encender o con `estado disponible` |
+| `RESERVED` | Rojo | Solicitud de acceso; si se aprueba, abre el seguro | `estado reservado` (si no esta ocupado). Cierra el seguro |
 | `OCCUPIED` | Rojo | Se ignora | Acceso o reservacion aprobados, o `estado ocupado` |
 
 ## Probar sin backend
@@ -150,7 +150,7 @@ Los mismos comandos de MQTT se pueden escribir en el monitor serial como
 `<nombre> <valor>`:
 
 ```text
-reservado true      -> marca el cubiculo como reservado
+estado reservado    -> marca el cubiculo como reservado
 estado ocupado      -> LED rojo
 estado disponible   -> LED verde
 rgb 0 0 255         -> tira LED azul

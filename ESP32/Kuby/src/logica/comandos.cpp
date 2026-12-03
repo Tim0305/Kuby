@@ -1,14 +1,8 @@
 #include "comandos.h"
-#include "actuadores/cortina.h"
-#include "actuadores/seguro.h"
-#include "Kuby.h"
-#include "actuadores/tira_led.h"
+#include "cubiculo.h"
 #include "comunicacion/topicos_mqtt.h"
 
-static bool isTrue(const String &value)
-{
-    return value == "true" || value == "1" || value == "si";
-}
+// Solo reconoce el comando y llama la accion de cubiculo.cpp.
 
 void executeCommand(const String &name, const String &value)
 {
@@ -16,52 +10,35 @@ void executeCommand(const String &name, const String &value)
     {
         int red, green, blue;
         if (sscanf(value.c_str(), "%d %d %d", &red, &green, &blue) == 3)
-            setStripColor(red, green, blue);
+            setLightColor(red, green, blue);
     }
     else if (name == TOPIC_BRIGHTNESS)
     {
-        setStripBrightness(value.toInt());
+        setLightBrightness(value.toInt());
     }
     else if (name == TOPIC_CURTAIN)
     {
-        moveCurtain(value.toInt());
+        setCurtainLevel(value.toInt());
     }
     else if (name == TOPIC_LEVELS)
     {
         int light, curtain;
         if (sscanf(value.c_str(), "%d %d", &light, &curtain) == 2)
         {
-            setStripBrightness(light);
-            moveCurtain(curtain);
+            setLightBrightness(light);
+            setCurtainLevel(curtain);
         }
     }
     else if (name == TOPIC_STATUS)
     {
-        if (value == "ocupado")
-            kuby.status = KubyStatus::OCCUPIED;
-        else if (value == "disponible")
-            kuby.status = KubyStatus::AVAILABLE;
-        Serial.println("Estado: " + value);
-    }
-    else if (name == TOPIC_RESERVED)
-    {
-        // Si alguien esta dentro (por ejemplo, el usuario que acaba de reservar
-        // en la OLED) se ignora: el cubiculo sigue ocupado.
-        if (kuby.status == KubyStatus::OCCUPIED)
-        {
-            Serial.println("Reservado: ignorado, el cubiculo esta ocupado");
-        }
-        else if (isTrue(value))
-        {
-            kuby.status = KubyStatus::RESERVED;
-            closeLock();
-            Serial.println("Estado: reservado");
-        }
+        if (value == "disponible")
+            setCubicleStatus(KubyStatus::AVAILABLE);
+        else if (value == "reservado")
+            setCubicleStatus(KubyStatus::RESERVED);
+        else if (value == "ocupado")
+            setCubicleStatus(KubyStatus::OCCUPIED);
         else
-        {
-            kuby.status = KubyStatus::AVAILABLE;
-            Serial.println("Estado: disponible");
-        }
+            Serial.println("Estado desconocido: " + value);
     }
     else
     {

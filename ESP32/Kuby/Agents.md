@@ -25,13 +25,13 @@ La documentacion completa para personas esta en `Readme.md`.
 1. Leer temperatura y humedad (DHT11) continuamente; enviar por MQTT cada minuto.
 2. Estado `kuby.status` (`enum class KubyStatus`: `AVAILABLE`, `RESERVED`,
    `OCCUPIED`): LED RGB verde = disponible, rojo = reservado u ocupado.
-3. `RESERVED` lo activa el backend por MQTT (`reservado true`): hay una
+3. `RESERVED` lo activa el backend por MQTT (`estado reservado`): hay una
    reservacion en este momento y el cubiculo no esta disponible.
 4. Al acercar una tarjeta NFC: si esta reservado, enviar una solicitud de acceso
    (MQTT); si esta disponible, pedir las horas libres para reservar en la OLED.
 5. Si el acceso o la reservacion se aprueban, mover el servo a 180° (abrir el
    seguro/candado) y marcar el cubiculo como ocupado. El seguro no se cierra solo:
-   lo cierra `reservado true` si el cubiculo no esta ocupado.
+   lo cierra `estado reservado` si el cubiculo no esta ocupado.
 6. Recibir comandos para el color RGB / brillo de la tira LED y el porcentaje de
    la cortina (motor a pasos).
 7. Comandos de voz definidos en un archivo `.h` aparte (`src/comandos_voz.h`).
@@ -65,6 +65,12 @@ La documentacion completa para personas esta en `Readme.md`.
 - `config.h`: constantes ajustables, incluidos Wi-Fi y MQTT (`WIFI_SSID`,
   `MQTT_HOST`, `MQTT_DEVICE_ID`...). Se sube a git con las contrasenas (proyecto escolar).
 - `comunicacion/topicos_mqtt.h`: nombres de los topicos MQTT.
+- `logica/cubiculo.cpp`: TODAS las acciones que juntan modulos o cambian
+  `kuby.status` (`letUserIn`, `rejectUser`, `setCubicleStatus`,
+  `setLightColor`, `setLightBrightness`, `setCurtainLevel`). Es el unico archivo
+  que llama a los actuadores (seguro, buzzer, tira LED, cortina) y escribe
+  `kuby.status`. `comandos.cpp`, `acceso.cpp` y `voz.cpp` solo detectan que paso
+  y llaman una de estas; las respuestas MQTT pasan por `acceso.cpp`.
 - `logica/comandos.cpp`: `executeCommand(nombre, valor)` es la unica entrada para
   cambiar el cubiculo desde MQTT y desde el monitor serial.
 - `comandos_voz.h`: tabla `VOICE_COMMANDS[]` {frase en ingles, accion, valor}.
@@ -99,18 +105,19 @@ que corresponda, llamar
   lector), el IRQ ya no baja: `cardWaiting` obliga a leerla, o el lector se traba.
 - Tarjetas solo se procesan con el cubiculo disponible o reservado; con ocupado se
   descartan. Al aprobar el acceso o la reservacion: `status = OCCUPIED`.
-- `reservado true/false` se ignora con el cubiculo `OCCUPIED`.
+- `estado disponible/reservado/ocupado` es el unico comando de estado.
+  `estado reservado` se ignora con el cubiculo `OCCUPIED`.
 - La camara no se integra: sus pines chocan con los de `pins.h`.
 
 ## Pendientes
 
 - Topicos MQTT definitivos con el backend (`Backend/src/services/mqtt.ts`).
   Hoy coinciden `telemetria`, `auth/solicitud`, `auth/respuesta/<id>` y
-  `niveles`; `rgb`, `brillo`, `cortina`, `estado` y `reservado` son nuevos.
+  `niveles`; `rgb`, `brillo`, `cortina` y `estado` son nuevos.
 - El backend debe implementar `disponibilidad/solicitud` -> `disponibilidad/respuesta/<id>`
   (`"1 2 3"`, `denegado` o `error`) y `reservacion/solicitud` (`<id> <UID> <horas>`) ->
   `reservacion/respuesta/<id>` (`ok`/`denegado`/`error`).
-- Definir cuando se vuelve a cerrar el seguro (hoy solo con `reservado true`).
+- Definir cuando se vuelve a cerrar el seguro (hoy solo con `estado reservado`).
 - El backend responde `ok`/`denegado`/`error`; `parseRequestResult()` lo convierte en
   `RequestResult` (`APPROVED`, `DENIED`, `SERVER_ERROR`). `true` tambien es aprobado.
 - Calibrar `CURTAIN_FULL_STEPS` con la cortina real.

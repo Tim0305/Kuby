@@ -63,7 +63,6 @@ static void subscribeTopics()
     mqtt.subscribe(buildTopic(TOPIC_CURTAIN).c_str());
     mqtt.subscribe(buildTopic(TOPIC_LEVELS).c_str());
     mqtt.subscribe(buildTopic(TOPIC_STATUS).c_str());
-    mqtt.subscribe(buildTopic(TOPIC_RESERVED).c_str());
     mqtt.subscribe((buildTopic(TOPIC_ACCESS_RESPONSE) + "+").c_str());
     mqtt.subscribe((buildTopic(TOPIC_HOURS_RESPONSE) + "+").c_str());
     mqtt.subscribe((buildTopic(TOPIC_RESERVATION_RESPONSE) + "+").c_str());

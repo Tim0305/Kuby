@@ -4,8 +4,8 @@
 #include <esp_partition.h>
 #include "voz.h"
 #include "comandos_voz.h"
-#include "actuadores/cortina.h"
-#include "actuadores/tira_led.h"
+#include "actuadores/tira_led.h" // Animacion "escuchando"
+#include "logica/cubiculo.h"
 #include "Kuby.h"
 #include "pins.h"
 
@@ -49,9 +49,9 @@ static void executeVoiceCommand(int id)
     Serial.printf("Voz: \"%s\"\n", command.phrase);
 
     if (command.action == VOICE_BRIGHTNESS)
-        setStripBrightness(command.value);
+        setLightBrightness(command.value);
     else if (command.action == VOICE_CURTAIN)
-        moveCurtain(command.value);
+        setCurtainLevel(command.value);
 }
 
 // Termina de escuchar comandos y vuelve a esperar "Hi ESP".

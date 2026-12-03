@@ -7,8 +7,8 @@
 #include <Arduino.h>
 
 // Wi-Fi. Si WIFI_SSID esta vacio, el cubiculo funciona sin red.
-constexpr char WIFI_SSID[] = "";
-constexpr char WIFI_PASSWORD[] = "";
+constexpr char WIFI_SSID[] = "DAMARIS 3266";
+constexpr char WIFI_PASSWORD[] = "damarissss";
 
 // Buzzer
 constexpr int ACCEPTED_TONE_HZ = 2000;
@@ -61,8 +61,8 @@ constexpr int MAX_HOUR_OPTIONS = 3;                     // Maximo de opciones de
 // MQTT
 // Todos los topicos empiezan con "kuby/<MQTT_DEVICE_ID>/".
 constexpr char MQTT_DEVICE_ID[] = "kuby-1";
-constexpr char MQTT_HOST[] = "192.168.1.100"; // IP del broker
-constexpr uint16_t MQTT_PORT = 1884;
+constexpr char MQTT_HOST[] = "192.168.137.32"; // IP del broker
+constexpr uint16_t MQTT_PORT = 1883;
 constexpr char MQTT_USER[] = "kuby-1";
-constexpr char MQTT_PASSWORD[] = "";
+constexpr char MQTT_PASSWORD[] = "1234";
 constexpr unsigned long MQTT_RETRY_INTERVAL_MS = 5000;
