@@ -1,0 +1,93 @@
+# =============================================================================
+# Pruebas del MQTT de la ESP32
+# La ESP32 recibe en kuby/<MQTT_DEVICE_ID>/niveles: "<r> <g> <b> <brillo> <cortina>"
+# y en kuby/<MQTT_DEVICE_ID>/estado: "disponible" / "ocupado" / "reservado"
+# =============================================================================
+
+
+# -----------------------------------------------------------------------------
+# A) Endpoints reales (requieren login de admin; guardan en la base de datos)
+# -----------------------------------------------------------------------------
+
+### A1. Iniciar sesión (guarda la cookie token)
+POST http://localhost:3001/api/auth/login
+Content-Type: application/json
+
+{
+  "matricula": "A00000001",
+  "password": "Contrasena123"
+}
+
+### A2. Cambiar color RGB (publica el color + brillo y cortina guardados)
+PUT http://localhost:3001/api/espacios/1/dispositivo/rgb
+Content-Type: application/json
+
+{
+  "color_hex": "#FF0000"
+}
+
+### A3. Cambiar nivel de luz (brillo) y cortina (publica el color guardado + estos niveles)
+PUT http://localhost:3001/api/espacios/1/dispositivo/niveles
+Content-Type: application/json
+
+{
+  "luz": 80,
+  "cortina": 50
+}
+
+### A4. Ver lo que quedó guardado (RGB + luz + cortina)
+GET http://localhost:3001/api/espacios/1/dispositivo/preferencias
+
+
+# -----------------------------------------------------------------------------
+# B) Endpoints de prueba /api/test (sin login, no tocan la base de datos)
+# -----------------------------------------------------------------------------
+
+### B1. RGB + luz + cortina en un solo mensaje -> "0 102 255 60 100"
+POST http://localhost:3001/api/test/niveles
+Content-Type: application/json
+
+{
+  "id_espacio": 1,
+  "color_hex": "#0066FF",
+  "luz": 60,
+  "cortina": 100
+}
+
+### B2. Apagar la luz y cerrar la cortina -> "255 255 255 0 0"
+POST http://localhost:3001/api/test/niveles
+Content-Type: application/json
+
+{
+  "id_espacio": 1,
+  "color_hex": "#FFFFFF",
+  "luz": 0,
+  "cortina": 0
+}
+
+### B3. Forzar estado: disponible
+POST http://localhost:3001/api/test/estado
+Content-Type: application/json
+
+{
+  "id_espacio": 1,
+  "estado": "disponible"
+}
+
+### B4. Forzar estado: reservado
+POST http://localhost:3001/api/test/estado
+Content-Type: application/json
+
+{
+  "id_espacio": 1,
+  "estado": "reservado"
+}
+
+### B5. Forzar estado: ocupado
+POST http://localhost:3001/api/test/estado
+Content-Type: application/json
+
+{
+  "id_espacio": 1,
+  "estado": "ocupado"
+}

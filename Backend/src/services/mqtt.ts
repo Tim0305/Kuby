@@ -18,12 +18,8 @@ const TEMAS = {
   reservacionRespuesta: "reservacion/respuesta",
   estadoSolicitud: "estado/solicitud",
   estado: "estado",
-  reservado: "reservado",
   puerta: "puerta",
-  niveles: "niveles",
-  brillo: "brillo",
-  cortina: "cortina",
-  rgb: "rgb",
+  niveles: "niveles", // "<r> <g> <b> <brillo> <cortina>"
 } as const;
 
 type CredencialActiva = {
@@ -54,6 +50,27 @@ function hexARgbMqtt(colorHex: string): string {
   const g = Number.parseInt(limpio.slice(2, 4), 16);
   const b = Number.parseInt(limpio.slice(4, 6), 16);
   return `${r} ${g} ${b}`;
+}
+
+// Payload del topico "niveles": "<r> <g> <b> <brillo> <cortina>".
+function nivelesMqtt(colorHex: string, luz: number, cortina: number): string {
+  return `${hexARgbMqtt(colorHex)} ${luz} ${cortina}`;
+}
+
+// Lee el color, brillo y cortina guardados del espacio (para publicar los 5 valores).
+async function obtenerNivelesEspacio(
+  idEspacio: number,
+): Promise<PreferenciasConfort> {
+  const [filas] = await pool.query<RowDataPacket[]>(
+    "SELECT color_hex, intensidad_luz, posicion_cortina FROM espacios WHERE id_espacio = ?",
+    [idEspacio],
+  );
+  const fila = filas[0];
+  return {
+    color_hex: fila?.color_hex ?? PREFERENCIAS_DEFAULT.color_hex,
+    intensidad_luz: Number(fila?.intensidad_luz ?? PREFERENCIAS_DEFAULT.intensidad_luz),
+    posicion_cortina: Number(fila?.posicion_cortina ?? PREFERENCIAS_DEFAULT.posicion_cortina),
+  };
 }
 
 async function resolverDeviceId(
@@ -282,25 +299,10 @@ function iniciarMqtt() {
       [prefs.color_hex, prefs.intensidad_luz, prefs.posicion_cortina, idEspacio],
     );
 
-    const base = `kuby/${deviceId}`;
-    await Promise.all([
-      publicar(
-        temaPrefijado(base, TEMAS.rgb),
-        hexARgbMqtt(prefs.color_hex),
-      ),
-      publicar(
-        temaPrefijado(base, TEMAS.niveles),
-        `${prefs.intensidad_luz} ${prefs.posicion_cortina}`,
-      ),
-      publicar(
-        temaPrefijado(base, TEMAS.brillo),
-        String(prefs.intensidad_luz),
-      ),
-      publicar(
-        temaPrefijado(base, TEMAS.cortina),
-        String(prefs.posicion_cortina),
-      ),
-    ]);
+    await publicar(
+      temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
+      nivelesMqtt(prefs.color_hex, prefs.intensidad_luz, prefs.posicion_cortina),
+    );
   }
 
   async function sincronizarCubiculo(
@@ -343,10 +345,7 @@ function iniciarMqtt() {
       const base = `kuby/${deviceId}`;
 
       if (!actual) {
-        await Promise.all([
-          publicar(temaPrefijado(base, TEMAS.estado), "disponible"),
-          publicar(temaPrefijado(base, TEMAS.reservado), "false"),
-        ]);
+        await publicar(temaPrefijado(base, TEMAS.estado), "disponible");
         if (claveAnterior && claveAnterior !== "disponible") {
           await aplicarConfortEnDispositivo(
             idEspacio,
@@ -359,16 +358,10 @@ function iniciarMqtt() {
       }
 
       const esOcupado = actual.estado_reservacion === "activa";
-      await Promise.all([
-        publicar(
-          temaPrefijado(base, TEMAS.estado),
-          esOcupado ? "ocupado" : "disponible",
-        ),
-        publicar(
-          temaPrefijado(base, TEMAS.reservado),
-          esOcupado ? "false" : "true",
-        ),
-      ]);
+      await publicar(
+        temaPrefijado(base, TEMAS.estado),
+        esOcupado ? "ocupado" : "reservado",
+      );
 
       const prefs = await obtenerPreferenciasUsuario(Number(actual.id_usuario));
       await aplicarConfortEnDispositivo(idEspacio, deviceId, prefs);
@@ -599,25 +592,51 @@ function iniciarMqtt() {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      const base = `kuby/${deviceId}`;
-      await Promise.all([
-        publicar(
-          temaPrefijado(base, TEMAS.niveles),
-          `${luz} ${cortina}`,
-        ),
-        publicar(temaPrefijado(base, TEMAS.brillo), String(luz)),
-        publicar(temaPrefijado(base, TEMAS.cortina), String(cortina)),
-      ]);
+      const { color_hex } = await obtenerNivelesEspacio(idEspacio);
+      await publicar(
+        temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
+        nivelesMqtt(color_hex, luz, cortina),
+      );
       return true;
     },
     async publicarRgb(idEspacio: number, colorHex: string): Promise<boolean> {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      const payload = hexARgbMqtt(colorHex);
+      const { intensidad_luz, posicion_cortina } =
+        await obtenerNivelesEspacio(idEspacio);
       await publicar(
-        temaPrefijado(`kuby/${deviceId}`, TEMAS.rgb),
-        payload,
+        temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
+        nivelesMqtt(colorHex, intensidad_luz, posicion_cortina),
+      );
+      return true;
+    },
+
+    // Solo para pruebas (/api/test): publica el estado sin tocar la base de datos.
+    async publicarEstado(
+      idEspacio: number,
+      estado: "disponible" | "ocupado" | "reservado",
+    ): Promise<boolean> {
+      const deviceId = await resolverDeviceId(idEspacio, id, espacio);
+      if (!deviceId) return false;
+      if (!listo || !cliente.connected) throw new Error("Broker desconectado");
+      await publicar(temaPrefijado(`kuby/${deviceId}`, TEMAS.estado), estado);
+      return true;
+    },
+
+    // Solo para pruebas (/api/test): publica los 5 niveles sin tocar la base de datos.
+    async publicarNivelesCompletos(
+      idEspacio: number,
+      colorHex: string,
+      luz: number,
+      cortina: number,
+    ): Promise<boolean> {
+      const deviceId = await resolverDeviceId(idEspacio, id, espacio);
+      if (!deviceId) return false;
+      if (!listo || !cliente.connected) throw new Error("Broker desconectado");
+      await publicar(
+        temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
+        nivelesMqtt(colorHex, luz, cortina),
       );
       return true;
     },

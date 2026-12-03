@@ -253,7 +253,7 @@ Todo exige sesión. Escribir es solo de admin.
 
 **Estado de sensores** (`GET /api/espacios/:id/estado`): lista con la última lectura de temperatura, humedad y proximidad, la más reciente primero. Es una lista vacía si el cubículo aún no tiene lecturas.
 
-**Color de la luz** (`PUT /api/espacios/:id/dispositivo/rgb`): requiere un dispositivo MQTT configurado para ese cubículo. Cada canal es un entero de `0` a `255`; el backend publica `red green blue` en `kuby/<MQTT_DEVICE_ID>/rgb`.
+**Color de la luz** (`PUT /api/espacios/:id/dispositivo/rgb`): requiere un dispositivo MQTT configurado para ese cubículo. Cada canal es un entero de `0` a `255`; el backend publica `red green blue brillo cortina` en `kuby/<MQTT_DEVICE_ID>/niveles` (los niveles de luz y cortina se toman de los guardados del espacio).
 
 ```json
 { "red": 255, "green": 120, "blue": 0 }

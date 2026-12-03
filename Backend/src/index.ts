@@ -12,6 +12,7 @@ import { iniciarTareaEstados } from "./services/reservaciones.js";
 import { dispositivosRouter } from "./routes/dispositivos.routes.js";
 import { checkInRouter } from "./routes/check-in.routes.js";
 import { config } from "./config.js";
+import { testRouter } from "./routes/test.routes.js";
 
 
 const app = express();
@@ -27,6 +28,11 @@ app.use("/api/check-in", checkInRouter);
 app.use("/api/espacios", dispositivosRouter);
 app.use("/api/espacios", espaciosRouter);
 app.use("/api/accesos", accesosRouter); // <- Nueva ruta
+
+// Endpoints de prueba para MQTT (sin login). Se desactivan con NODE_ENV=production.
+if (process.env.NODE_ENV !== "production") {
+  app.use("/api/test", testRouter);
+}
 
 
 app.use(manejadorErrores); // siempre al final
