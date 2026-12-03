@@ -49,7 +49,7 @@ export function LoginForm({ onLogin }: AuthFormProps) {
           <FieldGroup>
             <Field data-invalid={!!fields.matricula}>
               <FieldLabel htmlFor="matricula">Matrícula</FieldLabel>
-              <Input id="matricula" name="matricula" placeholder="A00000000" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={20} required disabled={pending} aria-invalid={!!fields.matricula} aria-describedby={fields.matricula ? "matricula-error" : undefined}  />
+              <Input id="matricula" name="matricula" placeholder="A00000000" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={9} required disabled={pending} aria-invalid={!!fields.matricula} aria-describedby={fields.matricula ? "matricula-error" : undefined}  />
               <FieldError id="matricula-error">{fields.matricula}</FieldError>
             </Field>
             <Field data-invalid={!!fields.password}>
