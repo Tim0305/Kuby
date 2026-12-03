@@ -23,6 +23,7 @@ import { CheckInSettings } from "@/features/check-in-tools"
 import { Users } from "@/features/users"
 import { RemoteState } from "@/features/shared"
 import { useRemote } from "@/hooks/use-remote"
+import { formatNumber } from "@/lib/locale"
 import {
   getCurrentReservation,
   getCheckInSettings,
@@ -35,8 +36,6 @@ import type { Usuario } from "@/lib/api"
 const Sensors = lazy(() =>
   import("@/features/sensors").then((module) => ({ default: module.Sensors }))
 )
-
-import { formatNumber } from "@/lib/locale"
 
 const summaryIcons = {
   usuarios: UsersIcon,
@@ -56,28 +55,51 @@ export default function App({ user: initialUser }: { user: Usuario }) {
   const [user, setUser] = useState(initialUser)
   const [profileVersion, setProfileVersion] = useState(0)
   const [notice, setNotice] = useState("")
-  const admin = user.rol === "admin" || user.rol === "superadmin"
-  const superadmin = user.rol === "superadmin"
+  const isAdmin = user.rol === "admin" || user.rol === "superadmin"
+  const isSuperadmin = user.rol === "superadmin"
   const spaces = useRemote(getSpaces)
   const reservations = useRemote(getReservations, 60_000)
   const current = useRemote(getCurrentReservation, 60_000)
   const checkInSettings = useRemote(getCheckInSettings, 60_000)
   const loadSummary = useCallback(
     (signal: AbortSignal) =>
-      admin ? getSummary(signal) : Promise.resolve(null),
-    [admin]
+      isAdmin ? getSummary(signal) : Promise.resolve(null),
+    [isAdmin]
   )
   const summary = useRemote(loadSummary)
 
-  function reservationsChanged() {
+  function handleReservationsChanged() {
     reservations.reload()
     current.reload()
     summary.reload()
     setNotice("Reservaciones actualizadas.")
   }
 
+  function handleBooking() {
+    handleReservationsChanged()
+    setNotice(
+      "Reservación confirmada, escanea el código QR del cubículo para registrar tu llegada."
+    )
+  }
+
+  function handleSpacesChanged() {
+    spaces.reload()
+    summary.reload()
+    setNotice("Cubículos actualizados.")
+  }
+
+  function handleUsersChanged() {
+    summary.reload()
+    setNotice("Usuario actualizado.")
+  }
+
+  function handleUserChange(updatedUser: Usuario) {
+    setUser(updatedUser)
+    setProfileVersion((version) => version + 1)
+  }
+
   return (
-    <AppLayout admin={admin} user={user} avatarVersion={profileVersion}>
+    <AppLayout admin={isAdmin} user={user} avatarVersion={profileVersion}>
       <div
         id="overview"
         className="px-5 pt-7 pb-12 text-left md:px-[clamp(20px,3vw,48px)] md:pt-9 md:pb-16 max-[359px]:px-4 min-w-0 flex-1"
@@ -86,26 +108,28 @@ export default function App({ user: initialUser }: { user: Usuario }) {
           <header className="flex flex-wrap items-center justify-between gap-5 md:gap-6">
             <div>
               <p className="mb-2 flex items-center gap-2 text-[13px] font-medium text-muted-foreground before:size-1.5 before:rounded-full before:bg-primary before:content-['']">
-                {admin ? "Kuby / Administración" : "Kuby / Cubículos del campus"}
+                {isAdmin
+                  ? "Kuby / Administración"
+                  : "Kuby / Cubículos del campus"}
               </p>
               <h1 className="max-w-[18ch] text-[32px]/[1.15] font-medium tracking-[-0.045em] text-balance md:max-w-none md:text-[clamp(30px,2.75vw,42px)] max-[359px]:text-[29px]">
-                {admin
+                {isAdmin
                   ? "Resumen del campus"
-                  : "Hola, " + user.nombre + "."}
+                  : `Hola, ${user.nombre}.`}
               </h1>
               <p className="mt-2.5 max-w-[62ch] text-sm/[1.6] text-muted-foreground md:mt-3 md:text-[15px]">
-                {admin
+                {isAdmin
                   ? "Gestiona cubículos, reservaciones y usuarios."
                   : "Elige un cubículo y reserva tu horario."}
               </p>
             </div>
             <Button
               nativeButton={false}
-              render={<a href={admin ? "#reservations" : "#spaces"} />}
+              render={<a href={isAdmin ? "#reservations" : "#spaces"} />}
               variant="outline"
               className="w-full md:w-auto"
             >
-              {admin ? "Ver reservaciones" : "Ver cubículos"}
+              {isAdmin ? "Ver reservaciones" : "Ver cubículos"}
               <ArrowUpRightIcon data-icon="inline-end" />
             </Button>
           </header>
@@ -117,7 +141,7 @@ export default function App({ user: initialUser }: { user: Usuario }) {
               {notice}
             </p>
           )}
-          {admin && (
+          {isAdmin && (
             <div className="space-y-3">
               <RemoteState {...summary} />
               {summary.data && (
@@ -127,12 +151,25 @@ export default function App({ user: initialUser }: { user: Usuario }) {
                 >
                   {Object.entries(summary.data).map(([key, value], index) => {
                     const Icon = summaryIcons[key as keyof typeof summaryIcons]
+
                     return (
-                      <Card key={key} className={`gap-2.5 rounded-none border-0 bg-transparent py-4.5 [--card-spacing:16px] md:py-5 md:[--card-spacing:24px] ${index > 1 ? "border-t lg:border-t-0" : ""} ${index % 2 === 1 ? "border-l" : ""} ${index === 2 ? "lg:border-l" : ""}`}>
+                      <Card
+                        key={key}
+                        className={`gap-2.5 rounded-none border-0 bg-transparent py-4.5 [--card-spacing:16px] md:py-5 md:[--card-spacing:24px] ${
+                          index > 1 ? "border-t lg:border-t-0" : ""
+                        } ${index % 2 === 1 ? "border-l" : ""} ${
+                          index === 2 ? "lg:border-l" : ""
+                        }`}
+                      >
                         <CardHeader>
                           <CardTitle className="flex items-center justify-between gap-3 text-[13px] text-muted-foreground">
                             {summaryLabels[key]}
-                            {Icon && <Icon aria-hidden="true" className="hidden size-4.5 text-muted-foreground md:block" />}
+                            {Icon && (
+                              <Icon
+                                aria-hidden="true"
+                                className="hidden size-4.5 text-muted-foreground md:block"
+                              />
+                            )}
                           </CardTitle>
                         </CardHeader>
                         <CardContent>
@@ -150,34 +187,22 @@ export default function App({ user: initialUser }: { user: Usuario }) {
           <CurrentReservation resource={current} checkInSettings={checkInSettings.data} />
           <Spaces
             resource={spaces}
-            admin={admin}
+            admin={isAdmin}
             checkInSettings={checkInSettings.data}
-            onBooked={() => {
-              reservationsChanged()
-              setNotice(
-                "Reservación confirmada, escanea el código QR del cubículo para registrar tu llegada."
-              )
-            }}
-            onChange={() => {
-              spaces.reload()
-              summary.reload()
-              setNotice("Cubículos actualizados.")
-            }}
+            onBooked={handleBooking}
+            onChange={handleSpacesChanged}
           />
           <Reservations
             resource={reservations}
-            admin={admin}
-            onChange={reservationsChanged}
+            admin={isAdmin}
+            onChange={handleReservationsChanged}
           />
-          {admin && <CheckInSettings resource={checkInSettings} />}
-          {admin && (
+          {isAdmin && <CheckInSettings resource={checkInSettings} />}
+          {isAdmin && (
             <Users
               currentUserId={user.id_usuario}
-              superadmin={superadmin}
-              onChange={() => {
-                summary.reload()
-                setNotice("Usuario actualizado.")
-              }}
+              superadmin={isSuperadmin}
+              onChange={handleUsersChanged}
             />
           )}
           {spaces.data && (
@@ -185,13 +210,10 @@ export default function App({ user: initialUser }: { user: Usuario }) {
               <Sensors spaces={spaces.data} />
             </Suspense>
           )}
-          <AccessHistory spaces={spaces.data ?? []} admin={admin} />
+          <AccessHistory spaces={spaces.data ?? []} admin={isAdmin} />
           <Profile
             user={user}
-            onUserChange={(updated) => {
-              setUser(updated)
-              setProfileVersion((version) => version + 1)
-            }}
+            onUserChange={handleUserChange}
           />
         </div>
       </div>
