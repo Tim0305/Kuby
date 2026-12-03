@@ -1,0 +1,1 @@
+UPDATE credenciales_rfid SET uid_tarjeta = '049CED7ECC2A81' WHERE uid_tarjeta = 'RFID-PRUEBA-001';
