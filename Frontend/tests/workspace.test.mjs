@@ -81,6 +81,7 @@ function resetFixture() {
         creado_en: stamp
       }
     ],
+    deviceColors: { 1: "#FFFFFF", 2: "#FFFFFF" },
     reservations: [
       "creada",
       "activa",
@@ -227,6 +228,15 @@ const api = createHttpServer(async (req, res) => {
       const id = fixture.spaces.length + 1
       fixture.spaces.push({ ...data, id_espacio: id, creado_en: stamp })
       return send({ id_espacio: id }, 201)
+    }
+    if (/^\/espacios\/\d+\/dispositivo\/rgb$/.test(route)) {
+      const id_espacio = Number(route.split("/")[2])
+      if (req.method === "PUT") fixture.deviceColors[id_espacio] = data.color_hex
+      return send({
+        id_espacio,
+        color_hex: fixture.deviceColors[id_espacio],
+        publicado: true
+      })
     }
     if (/^\/espacios\/\d+\/estado$/.test(route))
       return send(
@@ -442,6 +452,49 @@ test(
       await page.screenshot({
         path: screenshotDirectory + "student-desktop.png"
       })
+    } finally {
+      await context.close()
+    }
+  }
+)
+
+test(
+  "reservation color control unlocks after check-in and saves the selected color",
+  { timeout: 60_000 },
+  async () => {
+    const { page, context, errors } = await openPage()
+    try {
+      let wheel = page.getByRole("group", { name: /Selector de color/ })
+      await expect(wheel).toHaveAttribute("aria-disabled", "true")
+      await expect(
+        page.getByRole("button", { name: "Guardar color", exact: true })
+      ).toHaveCount(0)
+
+      fixture.reservations[0].estado_reservacion = "activa"
+      await page.reload()
+      wheel = page.getByRole("group", { name: /Selector de color/ })
+      await expect(wheel).toHaveAttribute("aria-label", /#FFFFFF/)
+      await expect(wheel).not.toHaveAttribute("aria-disabled", "true")
+      await wheel.focus()
+      await page.keyboard.press("ArrowUp")
+      await expect(wheel).toHaveAttribute("aria-label", /#FFFAFA/)
+
+      await page
+        .getByRole("button", { name: "Guardar color", exact: true })
+        .click()
+      await expect(
+        page.getByRole("status").filter({ hasText: "Color enviado al cubículo." })
+      ).toBeVisible()
+      assert.equal(fixture.deviceColors[1], "#FFFAFA")
+      assert.deepEqual(
+        requests.findLast(
+          (request) =>
+            request.route === "/espacios/1/dispositivo/rgb" &&
+            request.method === "PUT"
+        )?.data,
+        { color_hex: "#FFFAFA" }
+      )
+      assert.deepEqual(errors, [])
     } finally {
       await context.close()
     }

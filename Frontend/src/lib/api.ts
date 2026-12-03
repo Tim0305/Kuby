@@ -405,12 +405,19 @@ export type EstadoDispositivo = {
   configurado: boolean
   brokerConectado: boolean
 }
-export type ColorRgb = { red: number; green: number; blue: number }
 export const getDeviceStatus = (id: number, signal?: AbortSignal) =>
   request<EstadoDispositivo>(`/espacios/${id}/dispositivo`, { signal })
+export const getDeviceRgb = (id: number, signal?: AbortSignal) =>
+  request<{ id_espacio: number; color_hex: string }>(
+    `/espacios/${id}/dispositivo/rgb`,
+    { signal }
+  )
 export const updateDeviceLevels = (
   id: number,
   data: { luz: number; cortina: number }
 ) => request<{ publicado: boolean }>(`/espacios/${id}/dispositivo/niveles`, json("PUT", data))
-export const updateDeviceRgb = (id: number, data: ColorRgb) =>
-  request<{ publicado: boolean }>(`/espacios/${id}/dispositivo/rgb`, json("PUT", data))
+export const updateDeviceRgb = (id: number, color_hex: string) =>
+  request<{ id_espacio: number; color_hex: string; publicado: boolean }>(
+    `/espacios/${id}/dispositivo/rgb`,
+    json("PUT", { color_hex })
+  )

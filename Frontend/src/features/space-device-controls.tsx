@@ -60,11 +60,7 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
               submit="Enviar color"
               success="Color enviado al cubículo."
               action={async () => {
-                await updateDeviceRgb(space.id_espacio, {
-                  red: Number.parseInt(color.slice(1, 3), 16),
-                  green: Number.parseInt(color.slice(3, 5), 16),
-                  blue: Number.parseInt(color.slice(5, 7), 16)
-                })
+                await updateDeviceRgb(space.id_espacio, color)
               }}
             >
               <FormField label="Color RGB">

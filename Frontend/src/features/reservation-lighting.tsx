@@ -1,10 +1,13 @@
-import { useRef } from "react"
+import { useCallback, useRef, useState } from "react"
 import type { KeyboardEvent, PointerEvent } from "react"
 import { LightbulbIcon } from "@phosphor-icons/react"
-import { Button } from "@/components/ui"
 import type { Reservacion } from "@/lib/api"
+import { getDeviceRgb, updateDeviceRgb } from "@/lib/api"
+import { useRemote } from "@/hooks/use-remote"
+import { ActionForm, RemoteState } from "@/features/shared"
 import {
   adjustHueSaturation,
+  hexToHueSaturation,
   hsvToHex,
   pointToHueSaturation
 } from "@/lib/color-wheel"
@@ -122,7 +125,20 @@ export function ReservationLighting({
 }: {
   reservation: Reservacion
 }) {
+  const [selected, setSelected] = useState<HueSaturation | null>(null)
+  const [published, setPublished] = useState<boolean>()
+  const canChange = reservation.estado_reservacion === "activa"
+  const loadColor = useCallback(
+    (signal: AbortSignal) => getDeviceRgb(reservation.id_espacio, signal),
+    [reservation.id_espacio]
+  )
+  const colorResource = useRemote(loadColor)
   if (!["creada", "activa"].includes(reservation.estado_reservacion)) return null
+  const saved = colorResource.data
+    ? hexToHueSaturation(colorResource.data.color_hex)
+    : null
+  const value = selected ?? saved
+  const hex = value ? hsvToHex(value.hue, value.saturation) : undefined
 
   return (
     <div className="mt-4 border-t border-visit-muted/25 pt-4">
@@ -132,32 +148,53 @@ export function ReservationLighting({
             aria-hidden="true"
             className="size-5 text-visit-accent"
           />
-        <p className="mt-1 text-sm text-visit-muted">
-          Personaliza el color de la luz de tu cubículo
-        </p>
+          <p className="text-sm text-visit-muted">
+            Personaliza el color de la luz de tu cubículo
+          </p>
         </div>
 
         <div className="mt-5 grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
-          <ColorWheel value={null} disabled />
+          <ColorWheel
+            value={value}
+            onValueChange={canChange ? setSelected : undefined}
+            disabled={!canChange || !colorResource.data}
+          />
           <div className="min-w-0 space-y-3">
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="size-9 shrink-0 rounded-full border"
+                className="size-9 shrink-0 rounded-full border border-white/40"
+                style={hex ? { backgroundColor: hex } : undefined}
               />
               <div>
                 <p className="text-sm font-medium">Color seleccionado</p>
-                <p className="text-sm text-visit-muted">No disponible</p>
+                <p className="text-sm text-visit-muted tabular-nums">
+                  {hex ?? "Cargando color…"}
+                </p>
               </div>
             </div>
-            <p role="status" className="text-sm text-visit-muted">
-              En proceso de hacer esta parte
-            </p>
-            <div className="flex flex-row gap-2">
-              <Button size="sm" disabled>
-                Guardar color
-              </Button>
-            </div>
+            <RemoteState {...colorResource} />
+            {canChange
+              ? colorResource.data && hex && (
+                  <ActionForm
+                    submit="Guardar color"
+                    success={
+                      published === false
+                        ? "Color guardado; se aplicará cuando el dispositivo esté disponible."
+                        : "Color enviado al cubículo."
+                    }
+                    action={async () => {
+                      const result = await updateDeviceRgb(
+                        reservation.id_espacio,
+                        hex
+                      )
+                      setPublished(result.publicado)
+                    }}
+                  />
+                )
+              : <p role="status" className="text-sm text-visit-muted">
+                  Registra tu entrada para personalizar la luz durante tu reservación.
+                </p>}
           </div>
         </div>
       </div>

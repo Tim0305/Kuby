@@ -60,6 +60,34 @@ test("booking sends UTC dates, numeric space ID, and cookie credentials without 
   })
 })
 
+test("RGB preferences load and save using the backend's hexadecimal contract", async () => {
+  const calls = []
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options })
+    return new Response(JSON.stringify({
+      id_espacio: 3,
+      color_hex: "#FF00AA",
+      ...(options.method === "PUT" ? { publicado: true } : {})
+    }), { status: 200 })
+  }
+
+  assert.deepEqual(await api.getDeviceRgb(3), {
+    id_espacio: 3,
+    color_hex: "#FF00AA"
+  })
+  assert.deepEqual(await api.updateDeviceRgb(3, "#FF00AA"), {
+    id_espacio: 3,
+    color_hex: "#FF00AA",
+    publicado: true
+  })
+  assert.equal(calls[0].url, "/api/espacios/3/dispositivo/rgb")
+  assert.equal(calls[0].options.method, undefined)
+  assert.equal(calls[1].options.method, "PUT")
+  assert.deepEqual(JSON.parse(calls[1].options.body), {
+    color_hex: "#FF00AA"
+  })
+})
+
 test("conflicts and field validation errors retain the backend's actionable details", async () => {
   respond({ error: "El horario se empalma con otra reservación" }, 409)
   await assert.rejects(api.createReservation(1, {}), {
