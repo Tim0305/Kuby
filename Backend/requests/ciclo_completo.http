@@ -1,0 +1,39 @@
+### 1. Iniciar sesión
+POST http://localhost:3001/api/auth/login
+Content-Type: application/json
+
+{
+  "matricula": "A00000001",
+  "password": "Contrasena123"
+}
+
+### 2. Guardar preferencias personales del usuario (azul + luz 60% + cortina 25%)
+PUT http://localhost:3001/api/espacios/1/dispositivo/rgb
+Content-Type: application/json
+
+{
+  "color_hex": "#0066ff"
+}
+
+###
+PUT http://localhost:3001/api/espacios/1/dispositivo/niveles
+Content-Type: application/json
+
+{
+  "luz": 60,
+  "cortina": 25
+}
+
+### 3. Crear reservación inmediata en cubículo 1 (dispara estado reservado + preferencias por MQTT)
+# Ajusta hora_inicio y hora_fin a la fecha/hora actual en formato ISO
+POST http://localhost:3001/api/reservaciones
+Content-Type: application/json
+
+{
+  "id_espacio": 1,
+  "hora_inicio": "2026-12-03T02:40:00.000Z",
+  "hora_fin": "2026-12-03T03:40:00.000Z"
+}
+
+### 4. Verificar que el espacio tomó las preferencias del usuario
+GET http://localhost:3001/api/espacios/1/dispositivo/preferencias

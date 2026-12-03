@@ -5,6 +5,7 @@ import { esAdministrador, requireAuth } from "../middleware/auth.js";
 import { validarBody, validarId } from "../middleware/validar.js";
 import { CrearReservacionDto, aReservacionPublica, ActualizarReservacionDto } from "../dto/reservaciones.dto.js";
 import { actualizarEstadosVencidos, inicioVencido } from "../services/reservaciones.js";
+import { dispositivoMqtt } from "../services/mqtt.js";
 
 export const reservacionesRouter = Router();
 reservacionesRouter.use(requireAuth); // Todo exige sesión
@@ -101,6 +102,7 @@ reservacionesRouter.post("/", validarBody(CrearReservacionDto), async (req, res)
      VALUES (?, ?, ?, ?)`,
     [id_usuario, id_espacio, hora_inicio, hora_fin]
   );
+  await dispositivoMqtt?.sincronizarCubiculo(id_espacio, true);
   res.status(201).json({ id_reservacion: resultado.insertId });
 });
 
@@ -149,6 +151,7 @@ reservacionesRouter.patch(
        WHERE id_reservacion = ? AND estado_reservacion = 'creada'`,
       [hora_inicio, hora_fin, id_reservacion]
     );
+    await dispositivoMqtt?.sincronizarCubiculo(rev.id_espacio, true);
     res.json({ id_reservacion, hora_inicio, hora_fin });
   }
 );
@@ -160,7 +163,7 @@ reservacionesRouter.delete("/:id", validarId, async (req, res) => {
   const { id_usuario, rol } = req.usuario!;
 
   const [rows] = await pool.query<RowDataPacket[]>(
-    "SELECT id_usuario, estado_reservacion FROM reservaciones WHERE id_reservacion = ?",
+    "SELECT id_usuario, id_espacio, estado_reservacion FROM reservaciones WHERE id_reservacion = ?",
     [id_reservacion]
   );
   const rev = rows[0];
@@ -187,5 +190,6 @@ reservacionesRouter.delete("/:id", validarId, async (req, res) => {
     "UPDATE reservaciones SET estado_reservacion = 'cancelada' WHERE id_reservacion = ?",
     [id_reservacion]
   );
+  await dispositivoMqtt?.sincronizarCubiculo(rev.id_espacio, true);
   res.status(204).end();
 });

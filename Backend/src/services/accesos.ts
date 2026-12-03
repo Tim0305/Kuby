@@ -14,6 +14,7 @@ type Decision = {
   motivo: string | null;
   id_usuario: number | null;
   id_reservacion: number | null;
+  activar?: boolean;
 };
 
 function denegar(
@@ -45,25 +46,26 @@ async function decidir(
   if (cred.estatus !== "activo") return denegar("usuario_inactivo", id_usuario);
   if (estadoEspacio !== "activo") return denegar("espacio_no_disponible", id_usuario);
 
-  // Reservación vigente de este usuario en este cubículo, ahora mismo
+  // Reservación vigente de este usuario en este cubículo (incluye ventana previa de check-in)
   const [vigentes] = await pool.query<RowDataPacket[]>(
-    `SELECT id_reservacion, estado_reservacion
-     FROM reservaciones
-     WHERE id_usuario = ? AND id_espacio = ?
-       AND estado_reservacion IN ('creada', 'activa')
-       AND fecha_hora_inicio <= NOW(3) AND fecha_hora_fin > NOW(3)
-     ORDER BY fecha_hora_inicio DESC LIMIT 1`,
+    `SELECT r.id_reservacion, r.estado_reservacion
+     FROM reservaciones r
+     JOIN configuracion_check_in c ON c.id = 1
+     WHERE r.id_usuario = ? AND r.id_espacio = ?
+       AND r.estado_reservacion IN ('creada', 'activa')
+       AND TIMESTAMPADD(MINUTE, -c.minutos_antes, r.fecha_hora_inicio) <= NOW(3)
+       AND r.fecha_hora_fin > NOW(3)
+     ORDER BY r.fecha_hora_inicio DESC LIMIT 1`,
     [id_usuario, datos.id_espacio]
   );
   if (vigentes[0]) {
-    if (vigentes[0].estado_reservacion === "creada") {
-      return denegar("check_in_requerido", id_usuario, vigentes[0].id_reservacion);
-    }
+    const necesitaActivar = vigentes[0].estado_reservacion === "creada";
     return {
       resultado: "permitido",
       motivo: null,
       id_usuario,
       id_reservacion: vigentes[0].id_reservacion,
+      activar: necesitaActivar,
     };
   }
 
@@ -110,6 +112,18 @@ export async function validarAcceso(datos: ValidarAccesoDto) {
         decision.id_reservacion,
       ]
     );
+
+    if (decision.activar) {
+      await conn.query(
+        `UPDATE reservaciones
+         SET estado_reservacion = 'activa',
+             check_in_en = COALESCE(check_in_en, NOW(3))
+         WHERE id_reservacion = ?
+           AND estado_reservacion = 'creada'`,
+        [decision.id_reservacion]
+      );
+    }
+
     await conn.commit();
 
     return {
@@ -117,6 +131,8 @@ export async function validarAcceso(datos: ValidarAccesoDto) {
       resultado: decision.resultado,
       motivo: decision.motivo,
       id_acceso: ins.insertId,
+      id_usuario: decision.id_usuario,
+      id_reservacion: decision.id_reservacion,
     };
   } catch (err) {
     await conn.rollback();

@@ -16,6 +16,9 @@ const TEMAS = {
   disponibilidadRespuesta: "disponibilidad/respuesta",
   reservacionSolicitud: "reservacion/solicitud",
   reservacionRespuesta: "reservacion/respuesta",
+  estadoSolicitud: "estado/solicitud",
+  estado: "estado",
+  reservado: "reservado",
   niveles: "niveles",
   brillo: "brillo",
   cortina: "cortina",
@@ -26,6 +29,18 @@ type CredencialActiva = {
   id_usuario: number;
   activa: number | boolean;
   estatus: string | null;
+};
+
+type PreferenciasConfort = {
+  color_hex: string;
+  intensidad_luz: number;
+  posicion_cortina: number;
+};
+
+const PREFERENCIAS_DEFAULT: PreferenciasConfort = {
+  color_hex: "#FFFFFF",
+  intensidad_luz: 70,
+  posicion_cortina: 0,
 };
 
 function temaPrefijado(prefijo: string, tema: string): string {
@@ -56,6 +71,28 @@ async function resolverDeviceId(
     return fallbackId;
   }
   return null;
+}
+
+async function obtenerPreferenciasUsuario(
+  idUsuario: number,
+): Promise<PreferenciasConfort> {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT color_hex, intensidad_luz, posicion_cortina
+     FROM preferencias_confort
+     WHERE id_usuario = ?
+     LIMIT 1`,
+    [idUsuario],
+  );
+  if (!rows[0]) return { ...PREFERENCIAS_DEFAULT };
+  return {
+    color_hex: String(rows[0].color_hex ?? PREFERENCIAS_DEFAULT.color_hex),
+    intensidad_luz: Number(
+      rows[0].intensidad_luz ?? PREFERENCIAS_DEFAULT.intensidad_luz,
+    ),
+    posicion_cortina: Number(
+      rows[0].posicion_cortina ?? PREFERENCIAS_DEFAULT.posicion_cortina,
+    ),
+  };
 }
 
 async function encontrarUsuarioRfid(
@@ -211,6 +248,7 @@ function iniciarMqtt() {
       TEMAS.disponibilidadSolicitud,
     ),
     reservacionSolicitud: temaPrefijado(prefijo, TEMAS.reservacionSolicitud),
+    estadoSolicitud: temaPrefijado(prefijo, TEMAS.estadoSolicitud),
   };
   const cliente = connect(url, {
     clientId: username,
@@ -223,24 +261,176 @@ function iniciarMqtt() {
     resubscribe: true,
   });
   let listo = false;
+  const estadosPublicados = new Map<number, string>();
+  const sincronizandoEspacios = new Set<number>();
+
+  async function aplicarConfortEnDispositivo(
+    idEspacio: number,
+    deviceId: string,
+    prefs: PreferenciasConfort,
+  ): Promise<void> {
+    await pool.query(
+      `UPDATE espacios
+       SET color_hex = ?, intensidad_luz = ?, posicion_cortina = ?
+       WHERE id_espacio = ?`,
+      [prefs.color_hex, prefs.intensidad_luz, prefs.posicion_cortina, idEspacio],
+    );
+
+    const base = `kuby/${deviceId}`;
+    await Promise.all([
+      cliente.publishAsync(
+        temaPrefijado(base, TEMAS.rgb),
+        hexARgbMqtt(prefs.color_hex),
+      ),
+      cliente.publishAsync(
+        temaPrefijado(base, TEMAS.niveles),
+        `${prefs.intensidad_luz} ${prefs.posicion_cortina}`,
+      ),
+      cliente.publishAsync(
+        temaPrefijado(base, TEMAS.brillo),
+        String(prefs.intensidad_luz),
+      ),
+      cliente.publishAsync(
+        temaPrefijado(base, TEMAS.cortina),
+        String(prefs.posicion_cortina),
+      ),
+    ]);
+  }
+
+  async function sincronizarCubiculo(
+    idEspacio: number,
+    forzar = false,
+  ): Promise<boolean> {
+    if (!listo || !cliente.connected) return false;
+    if (sincronizandoEspacios.has(idEspacio)) return false;
+    sincronizandoEspacios.add(idEspacio);
+
+    try {
+      const deviceId = await resolverDeviceId(idEspacio, id, espacio);
+      if (!deviceId) return false;
+
+      await actualizarEstadosVencidos();
+
+      const [filas] = await pool.query<RowDataPacket[]>(
+        `SELECT r.id_reservacion, r.id_usuario, r.estado_reservacion
+         FROM reservaciones r
+         JOIN configuracion_check_in c ON c.id = 1
+         WHERE r.id_espacio = ?
+           AND r.estado_reservacion IN ('creada', 'activa')
+           AND TIMESTAMPADD(MINUTE, -c.minutos_antes, r.fecha_hora_inicio) <= NOW(3)
+           AND r.fecha_hora_fin > NOW(3)
+         ORDER BY (r.estado_reservacion = 'activa') DESC, r.fecha_hora_inicio ASC
+         LIMIT 1`,
+        [idEspacio],
+      );
+
+      const actual = filas[0];
+      const claveNueva = actual
+        ? `${actual.estado_reservacion === "activa" ? "ocupado" : "reservado"}:${actual.id_reservacion}:${actual.id_usuario}`
+        : "disponible";
+      const claveAnterior = estadosPublicados.get(idEspacio);
+
+      if (!forzar && claveNueva === claveAnterior) {
+        return true;
+      }
+
+      const base = `kuby/${deviceId}`;
+
+      if (!actual) {
+        await Promise.all([
+          cliente.publishAsync(temaPrefijado(base, TEMAS.estado), "disponible"),
+          cliente.publishAsync(temaPrefijado(base, TEMAS.reservado), "false"),
+        ]);
+        if (claveAnterior && claveAnterior !== "disponible") {
+          await aplicarConfortEnDispositivo(
+            idEspacio,
+            deviceId,
+            PREFERENCIAS_DEFAULT,
+          );
+        }
+        estadosPublicados.set(idEspacio, "disponible");
+        return true;
+      }
+
+      const esOcupado = actual.estado_reservacion === "activa";
+      await Promise.all([
+        cliente.publishAsync(
+          temaPrefijado(base, TEMAS.estado),
+          esOcupado ? "ocupado" : "disponible",
+        ),
+        cliente.publishAsync(
+          temaPrefijado(base, TEMAS.reservado),
+          esOcupado ? "false" : "true",
+        ),
+      ]);
+
+      const prefs = await obtenerPreferenciasUsuario(Number(actual.id_usuario));
+      await aplicarConfortEnDispositivo(idEspacio, deviceId, prefs);
+
+      estadosPublicados.set(idEspacio, claveNueva);
+      return true;
+    } catch (error) {
+      console.error(
+        `MQTT: no se pudo sincronizar el cubículo ${idEspacio}`,
+        error,
+      );
+      return false;
+    } finally {
+      sincronizandoEspacios.delete(idEspacio);
+    }
+  }
+
+  async function sincronizarTodosLosCubiculos(forzar = false): Promise<void> {
+    if (!listo || !cliente.connected) return;
+    try {
+      const [dispositivos] = await pool.query<RowDataPacket[]>(
+        "SELECT id_espacio FROM dispositivos_mqtt WHERE activo = TRUE",
+      );
+      const ids = new Set<number>(
+        dispositivos.map((d) => Number(d.id_espacio)),
+      );
+      ids.add(espacio);
+      for (const idEsp of ids) {
+        await sincronizarCubiculo(idEsp, forzar);
+      }
+    } catch (error) {
+      console.error("MQTT: error en sincronización periódica", error);
+    }
+  }
 
   cliente.on("connect", () => {
-    cliente.subscribe(Object.values(temas), (error, suscripciones) => {
+    const listaTemas = Object.values(temas);
+    cliente.subscribe(listaTemas, (error, suscripciones) => {
       listo =
         !error &&
         !!suscripciones &&
-        suscripciones.length === 4 &&
+        suscripciones.length === listaTemas.length &&
         suscripciones.every(({ qos }) => qos === 0);
-      if (listo) console.log(`MQTT conectado para ${id} (cubículo ${espacio})`);
-      else console.error("MQTT: no se pudieron suscribir todos los temas");
+      if (listo) {
+        console.log(`MQTT conectado para ${id} (cubículo ${espacio})`);
+        void sincronizarTodosLosCubiculos(true);
+      } else {
+        console.error("MQTT: no se pudieron suscribir todos los temas");
+      }
     });
   });
   cliente.on("close", () => {
     listo = false;
   });
   cliente.on("error", (error) => console.error("MQTT:", error.message));
+
+  // Revisa cada 10 segundos si alguna reservación inició, venció o se liberó
+  setInterval(() => {
+    void sincronizarTodosLosCubiculos(false);
+  }, 10_000).unref();
+
   cliente.on("message", async (tema, datos, paquete) => {
     if (paquete.retain || datos.length > 128) return;
+
+    if (tema === temas.estadoSolicitud) {
+      await sincronizarCubiculo(espacio, true);
+      return;
+    }
 
     if (tema === temas.accesoSolicitud) {
       const mensaje = /^([a-f0-9]{16}) ([A-Za-z0-9._:-]{1,64})$/.exec(
@@ -249,14 +439,19 @@ function iniciarMqtt() {
       if (!mensaje) return;
       const [, idSolicitud, credencial] = mensaje;
       let resultado = "error";
+      let permitido = false;
       try {
         const acceso = await validarAcceso({
           id_espacio: espacio,
           metodo: "rfid",
           credencial,
         });
-        if (acceso) resultado = acceso.acceso ? "ok" : "denegado";
-        else console.error("MQTT: el cubículo configurado no existe");
+        if (acceso) {
+          permitido = acceso.acceso;
+          resultado = acceso.acceso ? "ok" : "denegado";
+        } else {
+          console.error("MQTT: el cubículo configurado no existe");
+        }
       } catch (error) {
         console.error(
           "MQTT: no se pudo validar el acceso",
@@ -268,6 +463,9 @@ function iniciarMqtt() {
         `${temaPrefijado(prefijo, TEMAS.accesoRespuesta)}/${idSolicitud}`,
         resultado,
       );
+      if (permitido) {
+        await sincronizarCubiculo(espacio, true);
+      }
       return;
     }
 
@@ -316,6 +514,9 @@ function iniciarMqtt() {
           `${temaPrefijado(prefijo, TEMAS.reservacionRespuesta)}/${idSolicitud}`,
           resultado,
         );
+        if (resultado === "ok") {
+          await sincronizarCubiculo(espacio, true);
+        }
       } catch (error) {
         console.error("MQTT: no se pudo crear la reservacion", error);
         publicarRespuesta(
@@ -371,6 +572,8 @@ function iniciarMqtt() {
   return {
     espacio,
     conectado: () => listo && cliente.connected,
+    sincronizarCubiculo,
+    sincronizarTodosLosCubiculos,
     async publicarNiveles(
       idEspacio: number,
       luz: number,
