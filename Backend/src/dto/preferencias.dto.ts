@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const porcentaje = z
+  .number()
+  .int("Debe ser un número entero")
+  .min(0, "El valor mínimo es 0")
+  .max(100, "El valor máximo es 100");
+
 export const ActualizarRgbDto = z.strictObject({
   color_hex: z
     .string()
@@ -11,4 +17,10 @@ export const ActualizarRgbDto = z.strictObject({
     .transform((val) => val.toUpperCase()),
 });
 
+export const ActualizarNivelesDto = z.strictObject({
+  luz: porcentaje,
+  cortina: porcentaje,
+});
+
 export type ActualizarRgbDto = z.infer<typeof ActualizarRgbDto>;
+export type ActualizarNivelesDto = z.infer<typeof ActualizarNivelesDto>;

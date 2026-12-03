@@ -1,0 +1,23 @@
+### 1. Iniciar sesión
+POST http://localhost:3001/api/auth/login
+Content-Type: application/json
+
+{
+  "matricula": "A00000001",
+  "password": "Contrasena123"
+}
+
+### 2. Consultar niveles iniciales del cubículo 1 (espera luz: 70, cortina: 0)
+GET http://localhost:3001/api/espacios/1/dispositivo/niveles
+
+### 3. Actualizar intensidad de luz (85%) y cortina (40%)
+PUT http://localhost:3001/api/espacios/1/dispositivo/niveles
+Content-Type: application/json
+
+{
+  "luz": 85,
+  "cortina": 40
+}
+
+### 4. Consultar preferencias completas del cubículo 1 (RGB + luz + cortina)
+GET http://localhost:3001/api/espacios/1/dispositivo/preferencias

@@ -17,6 +17,8 @@ const TEMAS = {
   reservacionSolicitud: "reservacion/solicitud",
   reservacionRespuesta: "reservacion/respuesta",
   niveles: "niveles",
+  brillo: "brillo",
+  cortina: "cortina",
   rgb: "rgb",
 } as const;
 
@@ -369,12 +371,24 @@ function iniciarMqtt() {
   return {
     espacio,
     conectado: () => listo && cliente.connected,
-    async publicarNiveles(luz: number, cortina: number) {
+    async publicarNiveles(
+      idEspacio: number,
+      luz: number,
+      cortina: number,
+    ): Promise<boolean> {
+      const deviceId = await resolverDeviceId(idEspacio, id, espacio);
+      if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      await cliente.publishAsync(
-        temaPrefijado(prefijo, TEMAS.niveles),
-        `${luz} ${cortina}`,
-      );
+      const base = `kuby/${deviceId}`;
+      await Promise.all([
+        cliente.publishAsync(
+          temaPrefijado(base, TEMAS.niveles),
+          `${luz} ${cortina}`,
+        ),
+        cliente.publishAsync(temaPrefijado(base, TEMAS.brillo), String(luz)),
+        cliente.publishAsync(temaPrefijado(base, TEMAS.cortina), String(cortina)),
+      ]);
+      return true;
     },
     async publicarRgb(idEspacio: number, colorHex: string): Promise<boolean> {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
