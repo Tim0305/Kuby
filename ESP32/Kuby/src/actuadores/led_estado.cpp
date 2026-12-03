@@ -22,8 +22,22 @@ void initStatusLed()
 
 void updateStatusLed()
 {
-    if (kuby.status != KubyStatus::AVAILABLE)
-        setColor(255, 0, 0); // Rojo
-    else
-        setColor(0, 255, 0); // Verde
+    switch (kuby.status)
+    {
+    case KubyStatus::AVAILABLE:
+    {
+        setColor(0, 255, 0);
+        break;
+    }
+    case KubyStatus::OCCUPIED:
+    {
+        setColor(255, 0, 0);
+        break;
+    }
+    case KubyStatus::RESERVED:
+    {
+        setColor(255, 255, 255);
+        break;
+    }
+    }
 }

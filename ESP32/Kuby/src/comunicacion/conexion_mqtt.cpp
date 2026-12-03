@@ -58,9 +58,6 @@ static void onMqttMessage(char *receivedTopic, byte *payload, unsigned int lengt
 
 static void subscribeTopics()
 {
-    mqtt.subscribe(buildTopic(TOPIC_RGB).c_str());
-    mqtt.subscribe(buildTopic(TOPIC_BRIGHTNESS).c_str());
-    mqtt.subscribe(buildTopic(TOPIC_CURTAIN).c_str());
     mqtt.subscribe(buildTopic(TOPIC_LEVELS).c_str());
     mqtt.subscribe(buildTopic(TOPIC_STATUS).c_str());
     mqtt.subscribe((buildTopic(TOPIC_ACCESS_RESPONSE) + "+").c_str());

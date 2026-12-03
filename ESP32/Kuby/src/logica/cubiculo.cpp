@@ -12,6 +12,7 @@ void setCubicleStatus(KubyStatus status)
     if (status == KubyStatus::AVAILABLE)
     {
         kuby.status = status;
+        closeLock();
         Serial.println("Estado: disponible");
     }
     else if (status == KubyStatus::RESERVED)
@@ -30,6 +31,7 @@ void setCubicleStatus(KubyStatus status)
     else
     {
         kuby.status = status;
+        openLock();
         Serial.println("Estado: ocupado");
     }
 }

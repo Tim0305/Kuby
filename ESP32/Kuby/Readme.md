@@ -114,10 +114,7 @@ de correlacion de 16 caracteres hexadecimales.
 | `disponibilidad/respuesta/<idSolicitud>` | backend -> ESP32 | Horas separadas por espacio, por ejemplo `1 2 3` (1 a 24, maximo 8 opciones), `denegado` si la credencial no es valida o `error` |
 | `reservacion/solicitud` | ESP32 -> backend | `<idSolicitud> <UID> <horas>`: crear la reservacion desde ahora |
 | `reservacion/respuesta/<idSolicitud>` | backend -> ESP32 | `ok` / `denegado` / `error` |
-| `rgb` | backend -> ESP32 | `255 120 0` (si la luz estaba apagada, se enciende al 100 %) |
-| `brillo` | backend -> ESP32 | `0` a `100` |
-| `cortina` | backend -> ESP32 | `0` a `100` |
-| `niveles` | backend -> ESP32 | `<luz> <cortina>`, formato actual del backend |
+| `niveles` | backend -> ESP32 | `<r> <g> <b> <brillo> <cortina>`, ej. `255 120 0 70 30` (RGB 0-255, brillo y cortina 0-100) |
 | `estado` | backend -> ESP32 | `disponible` / `reservado` / `ocupado`. `reservado` cierra el seguro si el cubiculo no esta ocupado |
 
 Resultados (`RequestResult` en `peticiones.h`): `ok`/`true` = aprobado; `error` =
@@ -153,10 +150,7 @@ Los mismos comandos de MQTT se pueden escribir en el monitor serial como
 estado reservado    -> marca el cubiculo como reservado
 estado ocupado      -> LED rojo
 estado disponible   -> LED verde
-rgb 0 0 255         -> tira LED azul
-brillo 50           -> tira LED al 50 %
-cortina 100         -> abre la cortina
-niveles 75 20       -> luz 75 %, cortina 20 %
+niveles 0 0 255 50 100 -> tira LED azul al 50 %, cortina abierta
 ```
 
 ## Comandos de voz

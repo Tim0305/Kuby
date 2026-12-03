@@ -62,5 +62,8 @@ void sendReadingRequest(float temperature, float humidity)
     snprintf(payload, sizeof(payload),
              "{\"temperatura\":%.1f,\"humedad\":%.1f}",
              temperature, humidity);
-    publishMessage(TOPIC_TELEMETRY, payload);
+    if (publishMessage(TOPIC_TELEMETRY, payload))
+        Serial.println(String("Telemetria enviada: ") + payload);
+    else
+        Serial.println("Telemetria: no se pudo enviar (MQTT desconectado)");
 }
