@@ -8,8 +8,9 @@ import { ActionForm, FormField, Modal, RemoteState, Section } from "@/features/s
 
 export function CheckInWindow({ settings }: { settings?: ConfiguracionCheckIn }) {
   return <p className="text-sm/[1.7]">
-    Confirma con el código QR
-    {settings && `, ${settings.minutos_antes} minutos antes hasta ${settings.minutos_despues} minutos después de tu reservación.`}
+    Escanea el código QR del cubículo para confirmar tu llegada
+    {settings && ` desde ${settings.minutos_antes} minutos antes hasta ${settings.minutos_despues} minutos después de tu reservación.`}
+    {!settings && "."}
   </p>
 }
 

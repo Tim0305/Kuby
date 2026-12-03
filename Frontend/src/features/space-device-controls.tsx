@@ -91,7 +91,9 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
                 <Slider
                   aria-label="Brillo de la luz"
                   value={[brightness]}
-                  onValueChange={(value) => setBrightness(value[0])}
+                  onValueChange={(value) =>
+                    setBrightness(typeof value === "number" ? value : value[0])
+                  }
                   min={0}
                   max={100}
                 />
@@ -100,7 +102,9 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
                 <Slider
                   aria-label="Apertura de la cortina"
                   value={[curtain]}
-                  onValueChange={(value) => setCurtain(value[0])}
+                  onValueChange={(value) =>
+                    setCurtain(typeof value === "number" ? value : value[0])
+                  }
                   min={0}
                   max={100}
                 />

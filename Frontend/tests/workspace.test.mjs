@@ -851,6 +851,8 @@ test("authentication stays Spanish in an English browser, including validation a
     await page.getByRole("button", { name: "Iniciar sesión", exact: true }).click()
     const matricula = page.getByLabel("Matrícula", { exact: true })
     assert.equal(await matricula.evaluate(input => input.validationMessage), "Completa este campo.")
+    await matricula.pressSequentially("A1234567890")
+    assert.equal(await matricula.inputValue(), "A12345678")
     await matricula.fill("A00002")
     assert.equal(await matricula.evaluate(input => input.validationMessage), "")
     const password = page.getByLabel("Contraseña", { exact: true })
@@ -1010,12 +1012,16 @@ test("mobile check-in shows timing errors, success, recorded timestamp, and no d
     await expect(page.getByRole("heading", { name: "Confirma tu llegada", exact: true })).toBeVisible()
     await expect(page.getByText(/desde 15 minutos antes hasta 20 minutos después/)).toBeVisible()
     const confirm = page.getByRole("button", { name: "Confirmar mi llegada", exact: true })
+    const checkInDialog = page.getByRole("dialog")
     fixture.checkInError = "Fuera del horario de check-in: vuelve dentro de la ventana permitida."
     await confirm.click()
+    await expect(checkInDialog).toBeVisible()
+    const confirmArrival = checkInDialog.getByRole("button", { name: "Confirmar llegada", exact: true })
+    await confirmArrival.click()
     await expect(page.getByRole("alert")).toHaveText(fixture.checkInError)
     await page.screenshot({ path: screenshotDirectory + "check-in-error-mobile.png", fullPage: true })
     fixture.checkInError = null
-    await confirm.click()
+    await confirmArrival.click()
     await expect(page.getByRole("status")).toContainText("Tu llegada quedó registrada.")
     await expect(page.locator("time")).toHaveAttribute("datetime", stamp)
     await expect(confirm).toHaveCount(0)
@@ -1046,6 +1052,7 @@ test("QR destination survives login and a session expiring during confirmation",
     signedIn = false
     fixture.expired = true
     await page.getByRole("button", { name: "Confirmar mi llegada", exact: true }).click()
+    await page.getByRole("dialog").getByRole("button", { name: "Confirmar llegada", exact: true }).click()
     await expect(page).toHaveURL(origin + `login?next=${encodeURIComponent(path)}`)
     await expect(page.getByRole("button", { name: "Iniciar sesión", exact: true })).toBeVisible()
   } finally { await context.close() }

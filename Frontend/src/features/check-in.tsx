@@ -6,7 +6,7 @@ import { confirmCheckIn, getCheckInContext } from "@/lib/api"
 import type { Reservacion, Usuario } from "@/lib/api"
 import { checkInPath, homeFor } from "@/lib/auth-routing"
 import { useRemote } from "@/hooks/use-remote"
-import { ActionForm, LocalTime, RefreshButton, RemoteState, Status } from "@/features/shared"
+import { ActionForm, LocalTime, Modal, RefreshButton, RemoteState, Status } from "@/features/shared"
 import { CheckInWindow } from "@/features/check-in-tools"
 
 export default function CheckInPage({ user }: { user: Usuario }) {
@@ -15,6 +15,7 @@ export default function CheckInPage({ user }: { user: Usuario }) {
   const load = useCallback((signal: AbortSignal) => getCheckInContext(token, signal), [token])
   const resource = useRemote(load)
   const [confirmed, setConfirmed] = useState<Reservacion>()
+  const [confirming, setConfirming] = useState<Reservacion>()
   return <AuthShell>
     <Card className="min-w-0">
       <CardHeader>
@@ -47,14 +48,22 @@ export default function CheckInPage({ user }: { user: Usuario }) {
                 <p className="flex flex-col gap-1 text-sm"><LocalTime value={reservation.hora_inicio} /><LocalTime value={reservation.hora_fin} /></p>
                 {reservation.check_in_en || reservation.estado_reservacion === "activa"
                   ? <p className="text-sm text-primary">La entrada ya fue registrada.{reservation.check_in_en && <> <LocalTime value={reservation.check_in_en} /></>}</p>
-                  : reservation.estado_reservacion === "creada" && <ActionForm
-                    submit="Confirmar mi llegada"
-                    action={async () => setConfirmed(await confirmCheckIn(token, reservation.id_reservacion))}
-                  />}
+                  : reservation.estado_reservacion === "creada" && <Button onClick={() => setConfirming(reservation)}>Confirmar mi llegada</Button>}
               </div>)}
             </>}
           <RefreshButton {...resource} />
         </>}
+        {confirming && <Modal
+          title="Confirmar tu llegada"
+          description="Al confirmar, registrarás tu entrada para esta reservación."
+          onClose={() => setConfirming(undefined)}
+        >
+          <ActionForm
+            submit="Confirmar llegada"
+            action={async () => setConfirmed(await confirmCheckIn(token, confirming.id_reservacion))}
+            onDone={() => setConfirming(undefined)}
+          />
+        </Modal>}
         <Button nativeButton={false} variant="outline" render={<a href={`${homeFor(user)}#reservations`} />} className="min-h-11 w-full">Ver mis reservaciones</Button>
       </CardContent>
     </Card>
