@@ -202,6 +202,7 @@ function publicarRespuesta(
   tema: string,
   respuesta: string,
 ): void {
+  console.log("MQTT publish", { tema, valor: respuesta });
   cliente.publish(tema, respuesta, (error) => {
     if (error)
       console.error(
@@ -264,6 +265,10 @@ function iniciarMqtt() {
   let listo = false;
   const estadosPublicados = new Map<number, string>();
   const sincronizandoEspacios = new Set<number>();
+  const publicar = (tema: string, valor: string) => {
+    console.log("MQTT publish", { tema, valor });
+    return cliente.publishAsync(tema, valor);
+  };
 
   async function aplicarConfortEnDispositivo(
     idEspacio: number,
@@ -279,19 +284,19 @@ function iniciarMqtt() {
 
     const base = `kuby/${deviceId}`;
     await Promise.all([
-      cliente.publishAsync(
+      publicar(
         temaPrefijado(base, TEMAS.rgb),
         hexARgbMqtt(prefs.color_hex),
       ),
-      cliente.publishAsync(
+      publicar(
         temaPrefijado(base, TEMAS.niveles),
         `${prefs.intensidad_luz} ${prefs.posicion_cortina}`,
       ),
-      cliente.publishAsync(
+      publicar(
         temaPrefijado(base, TEMAS.brillo),
         String(prefs.intensidad_luz),
       ),
-      cliente.publishAsync(
+      publicar(
         temaPrefijado(base, TEMAS.cortina),
         String(prefs.posicion_cortina),
       ),
@@ -339,8 +344,8 @@ function iniciarMqtt() {
 
       if (!actual) {
         await Promise.all([
-          cliente.publishAsync(temaPrefijado(base, TEMAS.estado), "disponible"),
-          cliente.publishAsync(temaPrefijado(base, TEMAS.reservado), "false"),
+          publicar(temaPrefijado(base, TEMAS.estado), "disponible"),
+          publicar(temaPrefijado(base, TEMAS.reservado), "false"),
         ]);
         if (claveAnterior && claveAnterior !== "disponible") {
           await aplicarConfortEnDispositivo(
@@ -355,11 +360,11 @@ function iniciarMqtt() {
 
       const esOcupado = actual.estado_reservacion === "activa";
       await Promise.all([
-        cliente.publishAsync(
+        publicar(
           temaPrefijado(base, TEMAS.estado),
           esOcupado ? "ocupado" : "disponible",
         ),
-        cliente.publishAsync(
+        publicar(
           temaPrefijado(base, TEMAS.reservado),
           esOcupado ? "false" : "true",
         ),
@@ -401,6 +406,7 @@ function iniciarMqtt() {
 
   cliente.on("connect", () => {
     const listaTemas = Object.values(temas);
+    console.log("MQTT subscribe", { temas: listaTemas });
     cliente.subscribe(listaTemas, (error, suscripciones) => {
       listo =
         !error &&
@@ -426,6 +432,16 @@ function iniciarMqtt() {
   }, 10_000).unref();
 
   cliente.on("message", async (tema, datos, paquete) => {
+    const valor = datos.toString();
+    const credencialEnSolicitud =
+      tema === temas.accesoSolicitud ||
+      tema === temas.disponibilidadSolicitud ||
+      tema === temas.reservacionSolicitud;
+    const partes = valor.split(" ");
+    if (credencialEnSolicitud && partes.length > 1) {
+      partes[1] = "[redacted]";
+    }
+    console.log("MQTT request", { tema, valor: partes.join(" ") });
     if (paquete.retain || datos.length > 128) return;
 
     if (tema === temas.estadoSolicitud) {
@@ -585,12 +601,12 @@ function iniciarMqtt() {
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
       const base = `kuby/${deviceId}`;
       await Promise.all([
-        cliente.publishAsync(
+        publicar(
           temaPrefijado(base, TEMAS.niveles),
           `${luz} ${cortina}`,
         ),
-        cliente.publishAsync(temaPrefijado(base, TEMAS.brillo), String(luz)),
-        cliente.publishAsync(temaPrefijado(base, TEMAS.cortina), String(cortina)),
+        publicar(temaPrefijado(base, TEMAS.brillo), String(luz)),
+        publicar(temaPrefijado(base, TEMAS.cortina), String(cortina)),
       ]);
       return true;
     },
@@ -599,7 +615,7 @@ function iniciarMqtt() {
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
       const payload = hexARgbMqtt(colorHex);
-      await cliente.publishAsync(
+      await publicar(
         temaPrefijado(`kuby/${deviceId}`, TEMAS.rgb),
         payload,
       );
@@ -610,7 +626,7 @@ function iniciarMqtt() {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      await cliente.publishAsync(
+      await publicar(
         temaPrefijado(`kuby/${deviceId}`, TEMAS.puerta),
         "abrir",
       );
