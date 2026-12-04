@@ -12,7 +12,8 @@ import {
   TableCell,
   TableHead,
   TableHeader,
-  TableRow
+  TableRow,
+  buttonVariants
 } from "@/components/ui"
 import {
   cancelReservation,
@@ -289,6 +290,14 @@ export function Reservations({
                         >
                           Reprogramar
                         </Button>
+                      )}
+                      {!admin && reservation.estado_reservacion === "creada" && (
+                        <a
+                          className={buttonVariants({ size: "sm" })}
+                          href={`/api/reservaciones/${reservation.id_reservacion}/check-in`}
+                        >
+                          Confirmar reservación
+                        </a>
                       )}
                       {canCancel(reservation.estado_reservacion) && (
                         <ConfirmAction

@@ -204,6 +204,17 @@ const api = createHttpServer(async (req, res) => {
         reservation ? 200 : 404
       )
     }
+    if (/^\/reservaciones\/\d+\/check-in$/.test(route)) {
+      const reservation = fixture.reservations.find(
+        (r) =>
+          r.id_reservacion === Number(route.split("/")[2]) &&
+          r.id_usuario === userId &&
+          r.estado_reservacion === "creada"
+      )
+      if (!reservation) return send({ error: "Reservación no encontrada" }, 404)
+      res.writeHead(302, { Location: origin + `check-in/${cubicleToken}` })
+      return res.end()
+    }
     if (route === "/reservaciones" && req.method === "GET")
       return send(
         fixture.reservations.filter((r) => admin || r.id_usuario === userId)
@@ -1267,6 +1278,24 @@ test("QR destination survives login and a session expiring during confirmation",
     await expect(page).toHaveURL(origin + `login?next=${encodeURIComponent(path)}`)
     await expect(page.getByRole("button", { name: "Iniciar sesión", exact: true })).toBeVisible()
   } finally { await context.close() }
+})
+
+test("reservation confirmation shortcut opens the existing QR check-in flow", { timeout: 60_000 }, async () => {
+  const { page, context } = await openPage()
+  try {
+    const table = page.locator("#reservations")
+    const row = table.getByRole("row").filter({ hasText: "Próxima" })
+    const confirm = row.getByRole("link", { name: "Confirmar reservación", exact: true })
+    await expect(confirm).toHaveAttribute("href", "/api/reservaciones/1/check-in")
+    await confirm.click()
+    await expect(page).toHaveURL(origin + `check-in/${cubicleToken}`)
+    await expect(page.getByRole("button", { name: "Confirmar mi llegada", exact: true })).toBeVisible()
+    assert.ok(requests.some((request) =>
+      request.route === "/reservaciones/1/check-in" && request.method === "GET"
+    ))
+  } finally {
+    await context.close()
+  }
 })
 
 test("check-in handles an unknown cubicle QR and absence of the user's reservations", { timeout: 60_000 }, async () => {

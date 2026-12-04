@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { RowDataPacket, ResultSetHeader } from "mysql2";
 import { pool } from "../db.js";
+import { config } from "../config.js";
 import { esAdministrador, requireAuth } from "../middleware/auth.js";
 import { validarBody, validarId } from "../middleware/validar.js";
 import { CrearReservacionDto, aReservacionPublica, ActualizarReservacionDto } from "../dto/reservaciones.dto.js";
@@ -67,6 +68,22 @@ reservacionesRouter.get("/actual", async (req, res) => {
     return;
   }
   res.json(aReservacionPublica(rows[0]));
+});
+
+reservacionesRouter.get("/:id/check-in", validarId, async (req, res) => {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT e.token_check_in FROM reservaciones r
+     JOIN espacios e ON e.id_espacio = r.id_espacio
+     WHERE r.id_reservacion = ? AND r.id_usuario = ?
+       AND r.estado_reservacion = 'creada'`,
+    [Number(req.params.id), req.usuario!.id_usuario]
+  );
+  if (!rows[0]) {
+    res.status(404).json({ error: "Reservación no encontrada" });
+    return;
+  }
+  res.set("Cache-Control", "no-store");
+  res.redirect(302, `${config.frontendUrl}/check-in/${rows[0].token_check_in}`);
 });
 
 // ---------- Crear reservación ----------
