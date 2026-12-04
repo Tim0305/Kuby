@@ -63,6 +63,7 @@ export function Profile({
   const [color, setColor] = useState("#ffffff")
   const [brightness, setBrightness] = useState(70)
   const [curtain, setCurtain] = useState(0)
+  const [temperature, setTemperature] = useState(24)
   const [preferredDuration, setPreferredDuration] = useState<number | null>(null)
   const [preferredSpaceId, setPreferredSpaceId] = useState<number | null>(null)
   const reloadPreferences = preferences.reload
@@ -70,6 +71,7 @@ export function Profile({
     setColor(preferences.data?.color_hex ?? "#ffffff")
     setBrightness(preferences.data?.luz ?? 70)
     setCurtain(preferences.data?.cortina ?? 0)
+    setTemperature(preferences.data?.temperatura ?? 24)
     setPreferredDuration(
       preferences.data?.duracion_preferida_minutos ?? null
     )
@@ -259,7 +261,7 @@ export function Profile({
       <Section
         id="preferences"
         title="Mis preferencias"
-        description="La duración y el cubículo se sugieren al reservar. La luz y la cortina se aplican durante tu reservación."
+        description="La duración y el cubículo se sugieren al reservar. La luz, la cortina y la temperatura se aplican durante tu reservación."
       >
         <Card>
           <CardContent className="space-y-4">
@@ -285,6 +287,10 @@ export function Profile({
                   <div className="space-y-2">
                     <dt className="text-sm text-muted-foreground">Cortina</dt>
                     <dd className="font-medium tabular-nums">{preferences.data.cortina}%</dd>
+                  </div>
+                  <div className="space-y-2">
+                    <dt className="text-sm text-muted-foreground">Temperatura</dt>
+                    <dd className="font-medium tabular-nums">{preferences.data.temperatura} °C</dd>
                   </div>
                   <div className="space-y-2">
                     <dt className="text-sm text-muted-foreground">Duración preferida</dt>
@@ -332,6 +338,7 @@ export function Profile({
                     color_hex: color,
                     luz: brightness,
                     cortina: curtain,
+                    temperatura: temperature,
                     duracion_preferida_minutos: preferredDuration,
                     id_espacio_preferido: preferredSpaceId
                   })
@@ -376,6 +383,19 @@ export function Profile({
                         }
                         min={0}
                         max={100}
+                      />
+                    </FormField>
+                    <FormField label={`Temperatura: ${temperature} °C`}>
+                      <Slider
+                        aria-label="Temperatura"
+                        value={[temperature]}
+                        onValueChange={(value) =>
+                          setTemperature(
+                            typeof value === "number" ? value : value[0]
+                          )
+                        }
+                        min={16}
+                        max={30}
                       />
                     </FormField>
                   </div>

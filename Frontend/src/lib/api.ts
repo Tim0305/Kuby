@@ -385,6 +385,7 @@ export type PreferenciasUsuario = {
   color_hex: string
   luz: number
   cortina: number
+  temperatura: number
   actualizado_en: string
   duracion_preferida_minutos: number | null
   id_espacio_preferido: number | null
@@ -399,6 +400,7 @@ export const updateUserPreferences = (
     | "color_hex"
     | "luz"
     | "cortina"
+    | "temperatura"
     | "duracion_preferida_minutos"
     | "id_espacio_preferido"
   >
