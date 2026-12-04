@@ -37,7 +37,7 @@ dispositivosRouter.get("/:id/dispositivo", requireAuth, requireAdmin, (req, res)
 dispositivosRouter.get("/:id/dispositivo/preferencias", requireAuth, validarId, async (req, res) => {
   const idEspacio = Number(req.params.id);
   const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT id_espacio, color_hex, intensidad_luz AS luz, posicion_cortina AS cortina
+    `SELECT id_espacio, color_hex, intensidad_luz AS luz, posicion_cortina AS cortina, temperatura
      FROM espacios
      WHERE id_espacio = ?`,
     [idEspacio]

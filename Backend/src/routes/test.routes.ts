@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { validarBody } from "../middleware/validar.js";
+import { temperatura } from "../dto/preferencias.dto.js";
 import { dispositivoMqtt } from "../services/mqtt.js";
 
 // -----------------------------------------------------------------------------
@@ -27,6 +28,7 @@ const NivelesTestDto = z.strictObject({
     .regex(/^#[0-9A-Fa-f]{6}$/, "El color debe tener formato #RRGGBB"),
   luz: porcentaje,
   cortina: porcentaje,
+  temperatura: temperatura.default(24),
 });
 
 // POST /api/test/estado  { "id_espacio": 1, "estado": "reservado" }
@@ -44,9 +46,9 @@ testRouter.post("/estado", validarBody(EstadoTestDto), async (req, res) => {
   }
 });
 
-// POST /api/test/niveles  { "id_espacio": 1, "color_hex": "#FF0000", "luz": 80, "cortina": 50 }
+// POST /api/test/niveles  { "id_espacio": 1, "color_hex": "#FF0000", "luz": 80, "cortina": 50, "temperatura": 22 }
 testRouter.post("/niveles", validarBody(NivelesTestDto), async (req, res) => {
-  const { id_espacio, color_hex, luz, cortina } = req.body as z.infer<
+  const { id_espacio, color_hex, luz, cortina, temperatura } = req.body as z.infer<
     typeof NivelesTestDto
   >;
   if (!dispositivoMqtt) {
@@ -59,8 +61,9 @@ testRouter.post("/niveles", validarBody(NivelesTestDto), async (req, res) => {
       color_hex,
       luz,
       cortina,
+      temperatura,
     );
-    res.json({ id_espacio, color_hex, luz, cortina, publicado });
+    res.json({ id_espacio, color_hex, luz, cortina, temperatura, publicado });
   } catch (error) {
     res.status(503).json({ error: String(error) });
   }

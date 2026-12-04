@@ -32,12 +32,14 @@ type PreferenciasConfort = {
   color_hex: string;
   intensidad_luz: number;
   posicion_cortina: number;
+  temperatura: number;
 };
 
 const PREFERENCIAS_DEFAULT: PreferenciasConfort = {
   color_hex: "#FFFFFF",
   intensidad_luz: 70,
   posicion_cortina: 0,
+  temperatura: 24,
 };
 
 function temaPrefijado(prefijo: string, tema: string): string {
@@ -52,17 +54,17 @@ function hexARgbMqtt(colorHex: string): string {
   return `${r} ${g} ${b}`;
 }
 
-// Payload del topico "niveles": "<r> <g> <b> <brillo> <cortina>".
-function nivelesMqtt(colorHex: string, luz: number, cortina: number): string {
-  return `${hexARgbMqtt(colorHex)} ${luz} ${cortina}`;
+// Payload del topico "niveles": "<r> <g> <b> <brillo> <cortina> <temperatura>".
+function nivelesMqtt(niveles: PreferenciasConfort): string {
+  return `${hexARgbMqtt(niveles.color_hex)} ${niveles.intensidad_luz} ${niveles.posicion_cortina} ${niveles.temperatura}`;
 }
 
-// Lee el color, brillo y cortina guardados del espacio (para publicar los 5 valores).
+// Lee el color, brillo, cortina y temperatura guardados del espacio (para publicar los 6 valores).
 async function obtenerNivelesEspacio(
   idEspacio: number,
 ): Promise<PreferenciasConfort> {
   const [filas] = await pool.query<RowDataPacket[]>(
-    "SELECT color_hex, intensidad_luz, posicion_cortina FROM espacios WHERE id_espacio = ?",
+    "SELECT color_hex, intensidad_luz, posicion_cortina, temperatura FROM espacios WHERE id_espacio = ?",
     [idEspacio],
   );
   const fila = filas[0];
@@ -70,6 +72,7 @@ async function obtenerNivelesEspacio(
     color_hex: fila?.color_hex ?? PREFERENCIAS_DEFAULT.color_hex,
     intensidad_luz: Number(fila?.intensidad_luz ?? PREFERENCIAS_DEFAULT.intensidad_luz),
     posicion_cortina: Number(fila?.posicion_cortina ?? PREFERENCIAS_DEFAULT.posicion_cortina),
+    temperatura: Number(fila?.temperatura ?? PREFERENCIAS_DEFAULT.temperatura),
   };
 }
 
@@ -95,7 +98,7 @@ async function obtenerPreferenciasUsuario(
   idUsuario: number,
 ): Promise<PreferenciasConfort> {
   const [rows] = await pool.query<RowDataPacket[]>(
-    `SELECT color_hex, intensidad_luz, posicion_cortina
+    `SELECT color_hex, intensidad_luz, posicion_cortina, temperatura
      FROM preferencias_confort
      WHERE id_usuario = ?
      LIMIT 1`,
@@ -110,6 +113,7 @@ async function obtenerPreferenciasUsuario(
     posicion_cortina: Number(
       rows[0].posicion_cortina ?? PREFERENCIAS_DEFAULT.posicion_cortina,
     ),
+    temperatura: Number(rows[0].temperatura ?? PREFERENCIAS_DEFAULT.temperatura),
   };
 }
 
@@ -302,14 +306,14 @@ function iniciarMqtt() {
   ): Promise<void> {
     await pool.query(
       `UPDATE espacios
-       SET color_hex = ?, intensidad_luz = ?, posicion_cortina = ?
+       SET color_hex = ?, intensidad_luz = ?, posicion_cortina = ?, temperatura = ?
        WHERE id_espacio = ?`,
-      [prefs.color_hex, prefs.intensidad_luz, prefs.posicion_cortina, idEspacio],
+      [prefs.color_hex, prefs.intensidad_luz, prefs.posicion_cortina, prefs.temperatura, idEspacio],
     );
 
     await publicar(
       temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
-      nivelesMqtt(prefs.color_hex, prefs.intensidad_luz, prefs.posicion_cortina),
+      nivelesMqtt(prefs),
     );
   }
 
@@ -600,10 +604,10 @@ function iniciarMqtt() {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      const { color_hex } = await obtenerNivelesEspacio(idEspacio);
+      const actuales = await obtenerNivelesEspacio(idEspacio);
       await publicar(
         temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
-        nivelesMqtt(color_hex, luz, cortina),
+        nivelesMqtt({ ...actuales, intensidad_luz: luz, posicion_cortina: cortina }),
       );
       return true;
     },
@@ -611,11 +615,10 @@ function iniciarMqtt() {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
-      const { intensidad_luz, posicion_cortina } =
-        await obtenerNivelesEspacio(idEspacio);
+      const actuales = await obtenerNivelesEspacio(idEspacio);
       await publicar(
         temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
-        nivelesMqtt(colorHex, intensidad_luz, posicion_cortina),
+        nivelesMqtt({ ...actuales, color_hex: colorHex }),
       );
       return true;
     },
@@ -632,19 +635,25 @@ function iniciarMqtt() {
       return true;
     },
 
-    // Solo para pruebas (/api/test): publica los 5 niveles sin tocar la base de datos.
+    // Solo para pruebas (/api/test): publica los 6 niveles sin tocar la base de datos.
     async publicarNivelesCompletos(
       idEspacio: number,
       colorHex: string,
       luz: number,
       cortina: number,
+      temperatura: number,
     ): Promise<boolean> {
       const deviceId = await resolverDeviceId(idEspacio, id, espacio);
       if (!deviceId) return false;
       if (!listo || !cliente.connected) throw new Error("Broker desconectado");
       await publicar(
         temaPrefijado(`kuby/${deviceId}`, TEMAS.niveles),
-        nivelesMqtt(colorHex, luz, cortina),
+        nivelesMqtt({
+          color_hex: colorHex,
+          intensidad_luz: luz,
+          posicion_cortina: cortina,
+          temperatura,
+        }),
       );
       return true;
     },

@@ -22,9 +22,16 @@ export const ActualizarNivelesDto = z.strictObject({
   cortina: porcentaje,
 });
 
+export const temperatura = z
+  .number()
+  .int("Debe ser un número entero")
+  .min(16, "La temperatura mínima es 16 °C")
+  .max(30, "La temperatura máxima es 30 °C");
+
 export const ActualizarPreferenciasUsuarioDto = z.strictObject({
   ...ActualizarRgbDto.shape,
   ...ActualizarNivelesDto.shape,
+  temperatura,
   duracion_preferida_minutos: z.number().int().min(1).max(65535).nullable(),
   id_espacio_preferido: z.number().int().positive().nullable(),
 });

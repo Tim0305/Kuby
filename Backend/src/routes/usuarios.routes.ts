@@ -76,7 +76,7 @@ usuariosRouter.get("/", requireAdmin, async (req, res) => {
 usuariosRouter.get("/preferencias", async (req, res) => {
   const [rows] = await pool.query<RowDataPacket[]>(
     `SELECT p.color_hex, p.intensidad_luz AS luz,
-            p.posicion_cortina AS cortina, p.actualizado_en,
+            p.posicion_cortina AS cortina, p.temperatura, p.actualizado_en,
             p.duracion_preferida_minutos, p.id_espacio_preferido,
             e.nombre_espacio AS nombre_espacio_preferido,
             e.estado_espacio AS estado_espacio_preferido
@@ -96,6 +96,7 @@ usuariosRouter.put(
       color_hex,
       luz,
       cortina,
+      temperatura,
       duracion_preferida_minutos,
       id_espacio_preferido
     } =
@@ -112,13 +113,14 @@ usuariosRouter.put(
     }
     await pool.query(
       `INSERT INTO preferencias_confort
-         (id_usuario, color_hex, intensidad_luz, posicion_cortina,
+         (id_usuario, color_hex, intensidad_luz, posicion_cortina, temperatura,
           duracion_preferida_minutos, id_espacio_preferido)
-       VALUES (?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
          color_hex = VALUES(color_hex),
          intensidad_luz = VALUES(intensidad_luz),
          posicion_cortina = VALUES(posicion_cortina),
+         temperatura = VALUES(temperatura),
          duracion_preferida_minutos = VALUES(duracion_preferida_minutos),
          id_espacio_preferido = VALUES(id_espacio_preferido)`,
       [
@@ -126,6 +128,7 @@ usuariosRouter.put(
         color_hex,
         luz,
         cortina,
+        temperatura,
         duracion_preferida_minutos,
         id_espacio_preferido
       ]

@@ -1,6 +1,6 @@
 # =============================================================================
 # Pruebas del MQTT de la ESP32
-# La ESP32 recibe en kuby/<MQTT_DEVICE_ID>/niveles: "<r> <g> <b> <brillo> <cortina>"
+# La ESP32 recibe en kuby/<MQTT_DEVICE_ID>/niveles: "<r> <g> <b> <brillo> <cortina> <temperatura>"
 # y en kuby/<MQTT_DEVICE_ID>/estado: "disponible" / "ocupado" / "reservado"
 # =============================================================================
 
@@ -43,7 +43,7 @@ GET http://localhost:3001/api/espacios/1/dispositivo/preferencias
 # B) Endpoints de prueba /api/test (sin login, no tocan la base de datos)
 # -----------------------------------------------------------------------------
 
-### B1. RGB + luz + cortina en un solo mensaje -> "0 102 255 60 100"
+### B1. RGB + luz + cortina + temperatura en un solo mensaje -> "0 102 255 60 100 22"
 POST http://localhost:3001/api/test/niveles
 Content-Type: application/json
 
@@ -51,10 +51,12 @@ Content-Type: application/json
   "id_espacio": 1,
   "color_hex": "#0066FF",
   "luz": 60,
-  "cortina": 100
+  "cortina": 100,
+  "temperatura": 22
 }
 
-### B2. Apagar la luz y cerrar la cortina -> "255 255 255 0 0"
+### B2. Apagar la luz, cerrar la cortina, misma temperatura -> "255 255 255 0 0 22"
+# La ESP32 NO debe imprimir "Modificando temperatura" (la temperatura no cambió)
 POST http://localhost:3001/api/test/niveles
 Content-Type: application/json
 
@@ -62,7 +64,8 @@ Content-Type: application/json
   "id_espacio": 1,
   "color_hex": "#FFFFFF",
   "luz": 0,
-  "cortina": 0
+  "cortina": 0,
+  "temperatura": 22
 }
 
 ### B3. Forzar estado: disponible
