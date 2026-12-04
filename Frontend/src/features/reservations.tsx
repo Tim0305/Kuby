@@ -26,10 +26,13 @@ import {
   bookingTimes,
   canCancel,
   canReschedule,
+  preferredBookingTimes,
   toLocalInput
 } from "@/lib/booking"
+import { formatDateTime } from "@/lib/locale"
 import {
   ActionForm,
+  Choice,
   ConfirmAction,
   FormField,
   LocalTime,
@@ -42,31 +45,76 @@ import {
 } from "@/features/shared"
 import { ReservationLighting } from "@/features/reservation-lighting"
 
-function TimeFields({ reservation }: { reservation?: Reservacion }) {
+function TimeFields({
+  reservation,
+  preferredDurationMinutes
+}: {
+  reservation?: Reservacion
+  preferredDurationMinutes?: number | null
+}) {
+  const durationMinutes = reservation
+    ? Math.max(
+        1,
+        Math.round(
+          (new Date(reservation.hora_fin).getTime() -
+            new Date(reservation.hora_inicio).getTime()) /
+            60_000
+        )
+      )
+    : preferredDurationMinutes ?? 60
+  const [start, setStart] = useState(
+    reservation
+      ? toLocalInput(reservation.hora_inicio)
+      : preferredBookingTimes(durationMinutes)?.start ?? ""
+  )
+  const [duration, setDuration] = useState(String(durationMinutes))
+  const durationOptions = [...new Set([30, 60, 90, 120, 180, durationMinutes])]
+    .sort((a, b) => a - b)
+    .map((minutes) => ({
+      value: String(minutes),
+      label:
+        minutes % 60 === 0
+          ? `${minutes / 60} ${minutes === 60 ? "hora" : "horas"}`
+          : `${minutes} min`
+    }))
+  const end = start
+    ? new Date(new Date(start).getTime() + Number(duration) * 60_000)
+    : undefined
+  const endValue = end && Number.isFinite(end.getTime()) ? end.toISOString() : ""
+
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
+    <div className="space-y-4">
       <FormField label="Fecha y hora de inicio">
         <Input
           aria-label="Fecha y hora de inicio"
           name="start"
           type="datetime-local"
           required
-          defaultValue={
-            reservation ? toLocalInput(reservation.hora_inicio) : undefined
-          }
+          value={start}
+          onChange={(event) => setStart(event.currentTarget.value)}
         />
       </FormField>
-      <FormField label="Fecha y hora de fin">
-        <Input
-          aria-label="Fecha y hora de fin"
-          name="end"
-          type="datetime-local"
-          required
-          defaultValue={
-            reservation ? toLocalInput(reservation.hora_fin) : undefined
-          }
+      <FormField label="Duración">
+        <Choice
+          label="Duración"
+          value={duration}
+          onChange={setDuration}
+          options={durationOptions}
         />
       </FormField>
+      <div
+        aria-live="polite"
+        className="flex items-center gap-3 rounded-(--control-radius) bg-muted/50 p-4"
+      >
+        <ClockIcon aria-hidden="true" className="size-5 shrink-0 text-primary" />
+        <div>
+          <p className="text-sm text-muted-foreground">Fin estimado</p>
+          <p className="font-medium tabular-nums">
+            {endValue ? formatDateTime(endValue) : "Elige la hora de inicio"}
+          </p>
+        </div>
+      </div>
+      <input type="hidden" name="end" value={endValue} />
     </div>
   )
 }
@@ -75,12 +123,14 @@ export function BookingDialog({
   space,
   onClose,
   onBooked,
-  checkInSettings
+  checkInSettings,
+  preferredDurationMinutes
 }: {
   space: Espacio
   onClose: () => void
   onBooked: () => void
   checkInSettings?: ConfiguracionCheckIn
+  preferredDurationMinutes?: number | null
 }) {
   return (
     <Modal
@@ -101,7 +151,7 @@ export function BookingDialog({
           onClose()
         }}
       >
-        <TimeFields />
+        <TimeFields preferredDurationMinutes={preferredDurationMinutes} />
         <p className="text-sm text-muted-foreground">
           Hora local. La disponibilidad se verifica al confirmar.
         </p>

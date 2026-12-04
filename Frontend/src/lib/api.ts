@@ -381,6 +381,29 @@ export type CambiosPerfil = {
   password?: string
   password_actual?: string
 }
+export type PreferenciasUsuario = {
+  color_hex: string
+  luz: number
+  cortina: number
+  actualizado_en: string
+  duracion_preferida_minutos: number | null
+  id_espacio_preferido: number | null
+  nombre_espacio_preferido: string | null
+  estado_espacio_preferido: EstadoEspacio | null
+}
+export const getUserPreferences = (signal?: AbortSignal) =>
+  request<PreferenciasUsuario | null>("/usuarios/preferencias", { signal })
+export const updateUserPreferences = (
+  data: Pick<
+    PreferenciasUsuario,
+    | "color_hex"
+    | "luz"
+    | "cortina"
+    | "duracion_preferida_minutos"
+    | "id_espacio_preferido"
+  >
+) =>
+  request<void>("/usuarios/preferencias", json("PUT", data))
 export type CambiosUsuario = {
   nombre?: string
   apellido?: string

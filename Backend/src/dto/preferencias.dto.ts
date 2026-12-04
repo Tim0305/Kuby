@@ -22,5 +22,15 @@ export const ActualizarNivelesDto = z.strictObject({
   cortina: porcentaje,
 });
 
+export const ActualizarPreferenciasUsuarioDto = z.strictObject({
+  ...ActualizarRgbDto.shape,
+  ...ActualizarNivelesDto.shape,
+  duracion_preferida_minutos: z.number().int().min(1).max(65535).nullable(),
+  id_espacio_preferido: z.number().int().positive().nullable(),
+});
+
 export type ActualizarRgbDto = z.infer<typeof ActualizarRgbDto>;
 export type ActualizarNivelesDto = z.infer<typeof ActualizarNivelesDto>;
+export type ActualizarPreferenciasUsuarioDto = z.infer<
+  typeof ActualizarPreferenciasUsuarioDto
+>;

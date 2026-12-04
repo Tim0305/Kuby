@@ -5,7 +5,8 @@ import multer from "multer";
 import type { RowDataPacket } from "mysql2";
 import { pool } from "../db.js";
 import { esAdministrador, requireAdmin, requireAuth } from "../middleware/auth.js";
-import { parsearBody, validarId } from "../middleware/validar.js";
+import { parsearBody, validarBody, validarId } from "../middleware/validar.js";
+import { ActualizarPreferenciasUsuarioDto } from "../dto/preferencias.dto.js";
 import {
   ActualizarPerfilDto,
   AdminActualizarUsuarioDto,
@@ -70,6 +71,68 @@ usuariosRouter.get("/", requireAdmin, async (req, res) => {
   );
   res.json(rows.map(aUsuarioPublico));
 });
+
+// ---------- preferencias propias ----------
+usuariosRouter.get("/preferencias", async (req, res) => {
+  const [rows] = await pool.query<RowDataPacket[]>(
+    `SELECT p.color_hex, p.intensidad_luz AS luz,
+            p.posicion_cortina AS cortina, p.actualizado_en,
+            p.duracion_preferida_minutos, p.id_espacio_preferido,
+            e.nombre_espacio AS nombre_espacio_preferido,
+            e.estado_espacio AS estado_espacio_preferido
+     FROM preferencias_confort p
+     LEFT JOIN espacios e ON e.id_espacio = p.id_espacio_preferido
+     WHERE p.id_usuario = ?`,
+    [req.usuario!.id_usuario]
+  );
+  res.json(rows[0] ?? null);
+});
+
+usuariosRouter.put(
+  "/preferencias",
+  validarBody(ActualizarPreferenciasUsuarioDto),
+  async (req, res) => {
+    const {
+      color_hex,
+      luz,
+      cortina,
+      duracion_preferida_minutos,
+      id_espacio_preferido
+    } =
+      req.body as ActualizarPreferenciasUsuarioDto;
+    if (id_espacio_preferido !== null) {
+      const [spaces] = await pool.query<RowDataPacket[]>(
+        "SELECT id_espacio FROM espacios WHERE id_espacio = ?",
+        [id_espacio_preferido]
+      );
+      if (!spaces[0]) {
+        res.status(400).json({ error: "El cubículo preferido no existe." });
+        return;
+      }
+    }
+    await pool.query(
+      `INSERT INTO preferencias_confort
+         (id_usuario, color_hex, intensidad_luz, posicion_cortina,
+          duracion_preferida_minutos, id_espacio_preferido)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         color_hex = VALUES(color_hex),
+         intensidad_luz = VALUES(intensidad_luz),
+         posicion_cortina = VALUES(posicion_cortina),
+         duracion_preferida_minutos = VALUES(duracion_preferida_minutos),
+         id_espacio_preferido = VALUES(id_espacio_preferido)`,
+      [
+        req.usuario!.id_usuario,
+        color_hex,
+        luz,
+        cortina,
+        duracion_preferida_minutos,
+        id_espacio_preferido
+      ]
+    );
+    res.status(204).end();
+  }
+);
 
 // ---------- uno ----------
 usuariosRouter.get("/:id", validarId, adminOPropio, async (req, res) => {

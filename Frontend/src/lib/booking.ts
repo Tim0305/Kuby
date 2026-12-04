@@ -10,6 +10,18 @@ export function toLocalInput(value: string): string {
   return local.toISOString().slice(0, 16)
 }
 
+export function preferredBookingTimes(durationMinutes?: number | null) {
+  if (!durationMinutes) return undefined
+  const start = new Date(Date.now() + 5 * 60_000)
+  start.setSeconds(0, 0)
+  return {
+    start: toLocalInput(start.toISOString()),
+    end: toLocalInput(
+      new Date(start.getTime() + durationMinutes * 60_000).toISOString()
+    )
+  }
+}
+
 export function bookingTimes(
   start: string,
   end: string,

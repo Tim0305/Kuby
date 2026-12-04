@@ -9,6 +9,7 @@ import {
   HouseIcon,
   SquaresFourIcon,
   PulseIcon,
+  SlidersHorizontalIcon,
   UsersIcon,
   ListChecksIcon,
   QrCodeIcon,
@@ -72,6 +73,7 @@ function Navigation({
   items.push(
     { title: "Condiciones", href: "#sensors", icon: PulseIcon },
     { title: "Historial de accesos", href: "#access", icon: ListChecksIcon },
+    { title: "Mis preferencias", href: "#preferences", icon: SlidersHorizontalIcon },
     { title: "Mi perfil", href: "#profile", icon: UserIcon }
   )
 

@@ -27,6 +27,7 @@ import { formatNumber } from "@/lib/locale"
 import {
   getCurrentReservation,
   getCheckInSettings,
+  getUserPreferences,
   getReservations,
   getSpaces,
   getSummary
@@ -58,6 +59,7 @@ export default function App({ user: initialUser }: { user: Usuario }) {
   const isAdmin = user.rol === "admin" || user.rol === "superadmin"
   const isSuperadmin = user.rol === "superadmin"
   const spaces = useRemote(getSpaces)
+  const userPreferences = useRemote(getUserPreferences)
   const reservations = useRemote(getReservations, 60_000)
   const current = useRemote(getCurrentReservation, 60_000)
   const checkInSettings = useRemote(getCheckInSettings, 60_000)
@@ -189,6 +191,7 @@ export default function App({ user: initialUser }: { user: Usuario }) {
             resource={spaces}
             admin={isAdmin}
             checkInSettings={checkInSettings.data}
+            preferences={userPreferences.data}
             onBooked={handleBooking}
             onChange={handleSpacesChanged}
           />
@@ -213,6 +216,8 @@ export default function App({ user: initialUser }: { user: Usuario }) {
           <AccessHistory spaces={spaces.data ?? []} admin={isAdmin} />
           <Profile
             user={user}
+            preferences={userPreferences}
+            spaces={spaces.data ?? []}
             onUserChange={handleUserChange}
           />
         </div>

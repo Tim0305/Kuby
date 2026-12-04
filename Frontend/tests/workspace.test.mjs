@@ -82,6 +82,18 @@ function resetFixture() {
       }
     ],
     deviceColors: { 1: "#FFFFFF", 2: "#FFFFFF" },
+    preferences: {
+      2: {
+        color_hex: "#AABBCC",
+        luz: 60,
+        cortina: 45,
+        actualizado_en: stamp,
+        duracion_preferida_minutos: 120,
+        id_espacio_preferido: 1,
+        nombre_espacio_preferido: "Library One",
+        estado_espacio_preferido: "activo"
+      }
+    },
     deviceLevels: {
       1: { luz: 70, cortina: 45 },
       2: { luz: 70, cortina: 45 }
@@ -235,8 +247,11 @@ const api = createHttpServer(async (req, res) => {
     }
     if (/^\/espacios\/\d+\/dispositivo\/niveles$/.test(route)) {
       const id_espacio = Number(route.split("/")[2])
-      if (req.method === "PUT")
+      if (req.method === "PUT") {
         Object.assign(fixture.deviceLevels[id_espacio], data)
+        if (fixture.preferences[userId])
+          Object.assign(fixture.preferences[userId], data)
+      }
       return send({
         id_espacio,
         ...fixture.deviceLevels[id_espacio],
@@ -245,7 +260,11 @@ const api = createHttpServer(async (req, res) => {
     }
     if (/^\/espacios\/\d+\/dispositivo\/rgb$/.test(route)) {
       const id_espacio = Number(route.split("/")[2])
-      if (req.method === "PUT") fixture.deviceColors[id_espacio] = data.color_hex
+      if (req.method === "PUT") {
+        fixture.deviceColors[id_espacio] = data.color_hex
+        if (fixture.preferences[userId])
+          Object.assign(fixture.preferences[userId], data)
+      }
       return send({
         id_espacio,
         color_hex: fixture.deviceColors[id_espacio],
@@ -327,6 +346,20 @@ const api = createHttpServer(async (req, res) => {
             user.estatus === url.searchParams.get("estatus")
         )
       )
+    if (route === "/usuarios/preferencias" && req.method === "PUT") {
+      const preferredSpace = fixture.spaces.find(
+        (space) => space.id_espacio === data.id_espacio_preferido
+      )
+      fixture.preferences[userId] = {
+        ...data,
+        actualizado_en: stamp,
+        nombre_espacio_preferido: preferredSpace?.nombre_espacio ?? null,
+        estado_espacio_preferido: preferredSpace?.estado_espacio ?? null
+      }
+      return send(null, 204)
+    }
+    if (route === "/usuarios/preferencias")
+      return send(fixture.preferences[userId] ?? null)
     if (/^\/usuarios\/\d+\/foto$/.test(route)) {
       const user = fixture.users.find(
         (user) => user.id_usuario === Number(route.split("/")[2])
@@ -434,15 +467,22 @@ test(
         page.getByRole("button", { name: "No disponible", exact: true })
       ).toBeDisabled()
       await page
-        .getByRole("button", { name: "Reservar cubículo", exact: true })
+        .getByRole("button", { name: "Reservar en Library One", exact: true })
         .click()
       const dialog = page.getByRole("dialog")
+      await expect(dialog).toContainText("Reservar Library One")
+      const start = await dialog
+        .getByLabel("Fecha y hora de inicio", { exact: true })
+        .inputValue()
+      const end = await dialog
+        .locator('input[name="end"]')
+        .inputValue()
+      assert.equal(Date.parse(end) - Date.parse(start), 120 * 60_000)
       await dialog
         .getByLabel("Fecha y hora de inicio", { exact: true })
         .fill("2035-11-16T10:00")
-      await dialog
-        .getByLabel("Fecha y hora de fin", { exact: true })
-        .fill("2035-11-16T11:00")
+      await dialog.getByRole("combobox", { name: "Duración" }).click()
+      await page.getByRole("option", { name: "1 hora", exact: true }).click()
       fixture.conflict = true
       await dialog
         .getByRole("button", { name: "Confirmar reservación", exact: true })
@@ -537,12 +577,92 @@ test(
         )?.data,
         { color_hex: "#FFFAFA" }
       )
+      await page
+        .getByRole("link", { name: "Mis preferencias", exact: true })
+        .click()
+      const preferences = page.locator("#preferences")
+      await expect(preferences).toContainText("#FFFAFA")
+      await expect(preferences).toContainText("71%")
       assert.deepEqual(errors, [])
     } finally {
       await context.close()
     }
   }
 )
+
+test("editing preferences saves personal context without changing a cubicle", async () => {
+  const { page, context, errors } = await openPage()
+  try {
+    const preferences = page.locator("#preferences")
+    await expect(preferences).toContainText("#AABBCC")
+    await expect(preferences).toContainText("60%")
+    await expect(preferences).toContainText("45%")
+    await expect(preferences).toContainText("120 min")
+    await expect(preferences).toContainText("Library One")
+    await expect(preferences).toContainText("Último ajuste:")
+    await preferences
+      .getByRole("button", { name: "Editar preferencias", exact: true })
+      .click()
+    const colorWheel = preferences.getByRole("group", {
+      name: /Selector de color/
+    })
+    await colorWheel.focus()
+    await page.keyboard.press("ArrowRight")
+    const color = (await colorWheel.getAttribute("aria-label"))?.match(
+      /#[\dA-F]{6}/
+    )?.[0]
+    assert.ok(color)
+    await preferences
+      .getByLabel("Duración preferida (minutos)", { exact: true })
+      .fill("90")
+    await preferences
+      .getByRole("combobox", { name: "Cubículo preferido", exact: true })
+      .click()
+    await page
+      .getByRole("option", { name: /Library Two/ })
+      .click()
+    const sliders = preferences.getByRole("slider")
+    await sliders.nth(0).focus()
+    await page.keyboard.press("ArrowRight")
+    await sliders.nth(1).focus()
+    await page.keyboard.press("ArrowRight")
+    await preferences
+      .getByRole("button", { name: "Guardar preferencias", exact: true })
+      .click()
+    await expect(preferences).toContainText("Preferencias guardadas.")
+    await preferences.getByRole("button", { name: "Cancelar", exact: true }).click()
+    await expect(preferences).toContainText(color)
+    await expect(preferences).toContainText("61%")
+    await expect(preferences).toContainText("46%")
+    assert.deepEqual(
+      requests.findLast(
+        (request) =>
+          request.route === "/usuarios/preferencias" &&
+          request.method === "PUT"
+      )?.data,
+      {
+        color_hex: color,
+        luz: 61,
+        cortina: 46,
+        duracion_preferida_minutos: 90,
+        id_espacio_preferido: 2
+      }
+    )
+    await expect(preferences).toContainText("90 min")
+    await expect(preferences).toContainText("Library Two")
+    assert.equal(
+      requests.filter(
+        (request) =>
+          request.route.startsWith("/espacios/") &&
+          request.method === "PUT"
+      ).length,
+      0
+    )
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+  }
+})
 
 test(
   "reservation states limit actions; rescheduling and cancelling refresh the list",
@@ -561,16 +681,11 @@ test(
         .getByRole("button", { name: "Reprogramar", exact: true })
         .click()
       let dialog = page.getByRole("dialog")
-      await dialog
-        .getByLabel("Fecha y hora de fin", { exact: true })
-        .fill("2035-11-15T09:00")
-      await dialog
-        .getByRole("button", { name: "Guardar cambios", exact: true })
-        .click()
-      await expect(dialog.getByRole("alert")).toContainText("posterior al inicio")
-      await dialog
-        .getByLabel("Fecha y hora de fin", { exact: true })
-        .fill("2035-11-15T12:00")
+      await expect(dialog.getByRole("combobox", { name: "Duración" })).toContainText(
+        "1 hora"
+      )
+      await dialog.getByRole("combobox", { name: "Duración" }).click()
+      await page.getByRole("option", { name: "2 horas", exact: true }).click()
       await dialog
         .getByRole("button", { name: "Guardar cambios", exact: true })
         .click()
@@ -1021,7 +1136,7 @@ test('dashboard responsive audit keeps navigation and content usable at every br
       }
       await page.setViewportSize({width:1440,height:900})
       const navigation=page.locator('[data-slot=sidebar-content]')
-      for(const href of ['#overview','#spaces','#reservations',...(admin?['#users']:[]),'#sensors','#access','#profile']){
+      for(const href of ['#overview','#spaces','#reservations',...(admin?['#users']:[]),'#sensors','#access','#preferences','#profile']){
         const link=navigation.locator('a[href="'+href+'"]')
         await link.click()
         await expect(link).toHaveAttribute('aria-current','location')
@@ -1034,7 +1149,7 @@ test('dashboard responsive audit keeps navigation and content usable at every br
       await toggle.click()
       await expect(toggle).toHaveAttribute("aria-expanded", "true")
       await page.setViewportSize({ width: 390, height: 844 })
-      for (const href of ["#overview", "#spaces", "#reservations", ...(admin ? ["#users"] : []), "#sensors", "#access", "#profile"]) {
+      for (const href of ["#overview", "#spaces", "#reservations", ...(admin ? ["#users"] : []), "#sensors", "#access", "#preferences", "#profile"]) {
         await toggle.click()
         await expect(toggle).toHaveAttribute("aria-expanded", "true")
         const menu = page.getByRole("dialog")

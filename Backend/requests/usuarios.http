@@ -223,7 +223,28 @@ Content-Type: application/json
 # Esperado: 403
 DELETE {{host}}/api/usuarios/{{loginOtro.response.body.$.id_usuario}}
 
-### B.13 Subir foto válida
+### B.13 Ver sus preferencias
+# Esperado: 200 con sus valores guardados o null si aún no existen
+GET {{host}}/api/usuarios/preferencias
+
+### B.14 Guardar sus preferencias personales (no cambia ningún cubículo)
+# Esperado: 204
+PUT {{host}}/api/usuarios/preferencias
+Content-Type: application/json
+
+{
+  "color_hex": "#FFFAFA",
+  "luz": 70,
+  "cortina": 45,
+  "duracion_preferida_minutos": 120,
+  "id_espacio_preferido": 1
+}
+
+### B.15 Ver las preferencias guardadas
+# Esperado: 200 con color_hex, luz, cortina, duración, cubículo y actualizado_en
+GET {{host}}/api/usuarios/preferencias
+
+### B.16 Subir foto válida
 # Esperado: 204
 PUT {{host}}/api/usuarios/{{loginUsuario.response.body.$.id_usuario}}/foto
 Content-Type: multipart/form-data; boundary=Limite
@@ -235,11 +256,11 @@ Content-Type: image/jpeg
 < ./foto.jpg
 --Limite--
 
-### B.14 Ver su foto
+### B.17 Ver su foto
 # Esperado: 200, la imagen
 GET {{host}}/api/usuarios/{{loginUsuario.response.body.$.id_usuario}}/foto
 
-### B.15 Archivo que no es imagen
+### B.18 Archivo que no es imagen
 # Esperado: 400 "Solo se aceptan imágenes JPG o PNG"
 PUT {{host}}/api/usuarios/{{loginUsuario.response.body.$.id_usuario}}/foto
 Content-Type: multipart/form-data; boundary=Limite
@@ -251,7 +272,7 @@ Content-Type: image/jpeg
 < ./falsa.jpg
 --Limite--
 
-### B.16 Archivo de más de 2 MB
+### B.19 Archivo de más de 2 MB
 # Esperado: 413
 PUT {{host}}/api/usuarios/{{loginUsuario.response.body.$.id_usuario}}/foto
 Content-Type: multipart/form-data; boundary=Limite
@@ -263,7 +284,7 @@ Content-Type: image/jpeg
 < ./grande.jpg
 --Limite--
 
-### B.17 Subir foto a otro usuario
+### B.20 Subir foto a otro usuario
 # Esperado: 403
 PUT {{host}}/api/usuarios/{{loginAdmin.response.body.$.id_usuario}}/foto
 Content-Type: multipart/form-data; boundary=Limite
@@ -275,7 +296,7 @@ Content-Type: image/jpeg
 < ./foto.jpg
 --Limite--
 
-### B.18 Ver la foto de otro
+### B.21 Ver la foto de otro
 # Esperado: 403
 GET {{host}}/api/usuarios/{{loginAdmin.response.body.$.id_usuario}}/foto
 

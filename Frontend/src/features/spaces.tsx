@@ -9,7 +9,12 @@ import {
   Input
 } from "@/components/ui"
 import { createSpace, deactivateSpace, updateSpace } from "@/lib/api"
-import type { ConfiguracionCheckIn, Espacio, EstadoEspacio } from "@/lib/api"
+import type {
+  ConfiguracionCheckIn,
+  Espacio,
+  EstadoEspacio,
+  PreferenciasUsuario
+} from "@/lib/api"
 import { SpaceQRDialog } from "@/features/check-in-tools"
 import type { RemoteResult } from "@/hooks/use-remote"
 import { BookingDialog } from "@/features/reservations"
@@ -122,28 +127,49 @@ export function Spaces({
   admin,
   onChange,
   onBooked,
-  checkInSettings
+  checkInSettings,
+  preferences
 }: {
   resource: RemoteResult<Espacio[]>
   admin: boolean
   onChange: () => void
   onBooked: () => void
   checkInSettings?: ConfiguracionCheckIn
+  preferences?: PreferenciasUsuario | null
 }) {
   const [booking, setBooking] = useState<Espacio>()
   const [editor, setEditor] = useState<Espacio | "new">()
   const [qr, setQR] = useState<Espacio>()
+  const preferredSpace = resource.data?.find(
+    (space) => space.id_espacio === preferences?.id_espacio_preferido
+  )
   return (
     <Section
       id="spaces"
       title={admin ? "Cubículos" : "Cubículos"}
       description=""
       action={
-        admin && (
-          <Button onClick={() => setEditor("new")} className="w-full md:w-auto">
-            <PlusIcon data-icon="inline-start" />
-            Nuevo cubículo
-          </Button>
+        (admin || preferredSpace?.estado_espacio === "activo") && (
+          <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">
+            {preferredSpace?.estado_espacio === "activo" && (
+              <Button
+                variant="outline"
+                className="w-full md:w-auto"
+                onClick={() => setBooking(preferredSpace)}
+              >
+                Reservar en {preferredSpace.nombre_espacio}
+              </Button>
+            )}
+            {admin && (
+              <Button
+                onClick={() => setEditor("new")}
+                className="w-full md:w-auto"
+              >
+                <PlusIcon data-icon="inline-start" />
+                Nuevo cubículo
+              </Button>
+            )}
+          </div>
         )
       }
     >
@@ -216,6 +242,9 @@ export function Spaces({
         <BookingDialog
           space={booking}
           checkInSettings={checkInSettings}
+          preferredDurationMinutes={
+            preferences?.duracion_preferida_minutos
+          }
           onClose={() => setBooking(undefined)}
           onBooked={onBooked}
         />

@@ -19,7 +19,7 @@ import {
 } from "@/lib/color-wheel"
 import type { HueSaturation } from "@/lib/color-wheel"
 
-function ColorWheel({
+export function ColorWheel({
   value,
   onValueChange,
   disabled = false
