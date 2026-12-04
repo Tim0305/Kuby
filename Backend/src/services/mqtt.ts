@@ -199,10 +199,18 @@ async function crearReservacion(
       await conn.rollback();
       return "denegado";
     }
-    await conn.query<ResultSetHeader>(
-      `INSERT INTO reservaciones (id_usuario, id_espacio, fecha_hora_inicio, fecha_hora_fin)
-       VALUES (?, ?, ?, ?)`,
+    // El usuario reserva estando frente al cubiculo y la ESP32 abre el seguro
+    // al recibir "ok": la reservacion nace ya con check-in (activa).
+    const [insertada] = await conn.query<ResultSetHeader>(
+      `INSERT INTO reservaciones
+         (id_usuario, id_espacio, fecha_hora_inicio, fecha_hora_fin, estado_reservacion, check_in_en)
+       VALUES (?, ?, ?, ?, 'activa', NOW(3))`,
       [usuario.id_usuario, espacio, inicio, fin],
+    );
+    await conn.query(
+      `INSERT INTO historial_accesos (resultado, metodo_utilizado, id_espacio, id_usuario, id_reservacion)
+       VALUES ('permitido', 'rfid', ?, ?, ?)`,
+      [espacio, usuario.id_usuario, insertada.insertId],
     );
     await conn.commit();
     return "ok";
