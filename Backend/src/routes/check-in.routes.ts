@@ -75,7 +75,7 @@ checkInRouter.post("/:token", validarBody(CheckInDto), async (req, res) => {
       return;
     }
     if (espacio.estado_espacio !== "activo") {
-      res.status(409).json({ error: "El cubículo no está disponible para registrar entradas" });
+      res.status(409).json({ error: "No puedes confirmar tu llegada en este cubículo porque no está disponible" });
       return;
     }
     const [reservaciones] = await conn.query<RowDataPacket[]>(
@@ -85,15 +85,15 @@ checkInRouter.post("/:token", validarBody(CheckInDto), async (req, res) => {
     );
     const reservacion = reservaciones[0];
     if (!reservacion) {
-      res.status(404).json({ error: "No tienes esa reservación en este cubículo" });
+      res.status(404).json({ error: "No encontramos esa reservación en este cubículo" });
       return;
     }
     if (reservacion.check_in_en || reservacion.estado_reservacion === "activa") {
-      res.status(409).json({ error: "La entrada de esta reservación ya fue registrada" });
+      res.status(409).json({ error: "Tu llegada ya está registrada" });
       return;
     }
     if (reservacion.estado_reservacion !== "creada") {
-      res.status(409).json({ error: `No se puede registrar la entrada de una reservación ${reservacion.estado_reservacion}` });
+      res.status(409).json({ error: `No puedes confirmar tu llegada porque la reservación está ${reservacion.estado_reservacion}` });
       return;
     }
     // The database clock and inclusive window also apply to simultaneous requests.
@@ -107,7 +107,7 @@ checkInRouter.post("/:token", validarBody(CheckInDto), async (req, res) => {
       [reservacion.id_reservacion, settings.minutos_antes, settings.minutos_despues]
     );
     if (!result.affectedRows) {
-      res.status(409).json({ error: `Fuera del horario de check-in: desde ${settings.minutos_antes} minutos antes hasta ${settings.minutos_despues} minutos después del inicio, antes de que termine la reservación.` });
+      res.status(409).json({ error: `No puedes confirmar tu llegada fuera del horario permitido. Hazlo entre ${settings.minutos_antes} minutos antes y ${settings.minutos_despues} minutos después del inicio, antes de que termine la reservación.` });
       return;
     }
     await conn.query(

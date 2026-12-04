@@ -164,7 +164,7 @@ export function ReservationLighting({
             className="size-5 text-visit-accent"
           />
           <p className="text-sm text-visit-muted">
-            Personaliza el color de la luz de tu cubículo
+            Ajusta el color de la luz de tu cubículo
           </p>
         </div>
 
@@ -255,7 +255,7 @@ export function ReservationLighting({
                   />
                 )
               : <p role="status" className="text-sm text-visit-muted">
-                  Registra tu entrada para personalizar la luz durante tu reservación.
+                  Confirma tu llegada para ajustar la luz durante tu reservación.
                 </p>}
           </div>
         </div>

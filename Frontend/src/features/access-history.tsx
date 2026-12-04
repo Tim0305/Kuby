@@ -28,12 +28,12 @@ import {
 } from "@/features/shared"
 
 const denialReasons: Record<string, string> = {
-  check_in_requerido: "Confirma con el QR del cubículo",
+  check_in_requerido: "Confirma tu llegada con el QR del cubículo",
   credencial_invalida: "Credencial desconocida",
   credencial_inactiva: "Credencial inactiva",
   usuario_inactivo: "Usuario inactivo",
   espacio_no_disponible: "Cubículo no disponible",
-  reservacion_liberada: "Reservación liberada por falta de entrada",
+  reservacion_liberada: "Reservación liberada: llegada sin confirmar",
   sin_reservacion_vigente: "Sin reservación vigente"
 }
 
@@ -120,14 +120,14 @@ export function AccessHistory({
                   ]}
                 />
               </FormField>
-              <FormField label="Desde (hora local)">
+              <FormField label="Desde">
                 <Input
                   aria-label="Accesos desde"
                   type="datetime-local"
                   name="from"
                 />
               </FormField>
-              <FormField label="Hasta (hora local)">
+              <FormField label="Hasta">
                 <Input
                   aria-label="Accesos hasta"
                   type="datetime-local"
@@ -142,7 +142,7 @@ export function AccessHistory({
                     type="number"
                     step={1}
                     min={1}
-                    placeholder="Todos los usuarios"
+                    placeholder="Cualquier ID"
                   />
                 </FormField>
               )}

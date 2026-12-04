@@ -146,8 +146,7 @@ export function Spaces({
   return (
     <Section
       id="spaces"
-      title={admin ? "Cubículos" : "Cubículos"}
-      description=""
+      title="Cubículos"
       action={
         (admin || preferredSpace?.estado_espacio === "activo") && (
           <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto">

@@ -177,7 +177,7 @@ const api = createHttpServer(async (req, res) => {
       if (fixture.checkInError) return send({ error: fixture.checkInError }, 409)
       const reservation = fixture.reservations.find(r => r.id_reservacion === data.id_reservacion && r.id_usuario === userId && r.id_espacio === 1)
       if (!reservation) return send({ error: "No tienes esa reservación en este cubículo" }, 404)
-      if (reservation.estado_reservacion !== "creada") return send({ error: "La entrada ya fue registrada" }, 409)
+      if (reservation.estado_reservacion !== "creada") return send({ error: "Tu llegada ya está registrada" }, 409)
       reservation.estado_reservacion = "activa"
       reservation.check_in_en = stamp
       return send(reservation)
@@ -1203,8 +1203,8 @@ test("admin QR preview/download and persisted window controls work on mobile", {
     const settings = page.locator("#check-in-settings")
     await settings.getByLabel("Minutos antes del inicio", { exact: true }).fill("5")
     await settings.getByLabel("Minutos después del inicio", { exact: true }).fill("35")
-    await settings.getByRole("button", { name: "Guardar horario de check-in", exact: true }).click()
-    await expect(settings.getByText("Horario de check-in guardado.", { exact: true })).toBeVisible()
+    await settings.getByRole("button", { name: "Guardar horario", exact: true }).click()
+    await expect(settings.getByText("Horario guardado.", { exact: true })).toBeVisible()
     assert.deepEqual(fixture.checkInSettings, { minutos_antes: 5, minutos_despues: 35 })
     await page.reload()
     await expect(settings.getByLabel("Minutos antes del inicio", { exact: true })).toHaveValue("5")
@@ -1232,10 +1232,10 @@ test("mobile check-in shows timing errors, success, recorded timestamp, and no d
   try {
     await page.goto(origin + `check-in/${cubicleToken}`)
     await expect(page.getByRole("heading", { name: "Confirma tu llegada", exact: true })).toBeVisible()
-    await expect(page.getByText(/desde 15 minutos antes hasta 20 minutos después/)).toBeVisible()
+    await expect(page.getByText(/entre 15 min antes y 20 min después del inicio/)).toBeVisible()
     const confirm = page.getByRole("button", { name: "Confirmar mi llegada", exact: true })
     const checkInDialog = page.getByRole("dialog")
-    fixture.checkInError = "Fuera del horario de check-in: vuelve dentro de la ventana permitida."
+    fixture.checkInError = "No puedes confirmar tu llegada fuera del horario permitido. Hazlo entre 15 minutos antes y 20 minutos después del inicio, antes de que termine la reservación."
     await confirm.click()
     await expect(checkInDialog).toBeVisible()
     const confirmArrival = checkInDialog.getByRole("button", { name: "Confirmar llegada", exact: true })
@@ -1250,7 +1250,7 @@ test("mobile check-in shows timing errors, success, recorded timestamp, and no d
     await page.screenshot({ path: screenshotDirectory + "check-in-success-mobile.png" })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     await page.reload()
-    await expect(page.getByText(/La entrada ya fue registrada/).first()).toBeVisible()
+    await expect(page.getByText(/Tu llegada ya está registrada/).first()).toBeVisible()
     await expect(confirm).toHaveCount(0)
     assert.deepEqual(errors, [])
   } finally { await context.close() }
@@ -1285,7 +1285,7 @@ test("reservation confirmation shortcut opens the existing QR check-in flow", { 
   try {
     const table = page.locator("#reservations")
     const row = table.getByRole("row").filter({ hasText: "Próxima" })
-    const confirm = row.getByRole("link", { name: "Confirmar reservación", exact: true })
+    const confirm = row.getByRole("link", { name: "Confirmar llegada", exact: true })
     await expect(confirm).toHaveAttribute("href", "/api/reservaciones/1/check-in")
     await confirm.click()
     await expect(page).toHaveURL(origin + `check-in/${cubicleToken}`)
@@ -1305,7 +1305,7 @@ test("check-in handles an unknown cubicle QR and absence of the user's reservati
     await expect(page.getByRole("alert")).toContainText("no corresponde a un cubículo")
     fixture.reservations = []
     await page.goto(origin + `check-in/${cubicleToken}`)
-    await expect(page.getByRole("status")).toContainText("No tienes reservaciones vigentes o próximas")
+    await expect(page.getByRole("status")).toContainText("No encontramos una reservación activa o próxima")
     await expect(page.getByRole("button", { name: "Confirmar mi llegada", exact: true })).toHaveCount(0)
   } finally { await context.close() }
 })

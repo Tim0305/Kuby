@@ -79,9 +79,7 @@ export default function App({ user: initialUser }: { user: Usuario }) {
 
   function handleBooking() {
     handleReservationsChanged()
-    setNotice(
-      "Reservación confirmada, escanea el código QR del cubículo para registrar tu llegada."
-    )
+    setNotice("Reservación creada. Escanea el QR del cubículo para confirmar tu llegada.")
   }
 
   function handleSpacesChanged() {
@@ -92,7 +90,7 @@ export default function App({ user: initialUser }: { user: Usuario }) {
 
   function handleUsersChanged() {
     summary.reload()
-    setNotice("Usuario actualizado.")
+    setNotice("Lista de usuarios actualizada.")
   }
 
   function handleUserChange(updatedUser: Usuario) {
@@ -109,11 +107,6 @@ export default function App({ user: initialUser }: { user: Usuario }) {
         <div className="mx-auto flex max-w-360 flex-col gap-8 md:gap-9">
           <header className="flex flex-wrap items-center justify-between gap-5 md:gap-6">
             <div>
-              <p className="mb-2 flex items-center gap-2 text-[13px] font-medium text-muted-foreground before:size-1.5 before:rounded-full before:bg-primary before:content-['']">
-                {isAdmin
-                  ? "Kuby / Administración"
-                  : "Kuby / Cubículos del campus"}
-              </p>
               <h1 className="max-w-[18ch] text-[32px]/[1.15] font-medium tracking-[-0.045em] text-balance md:max-w-none md:text-[clamp(30px,2.75vw,42px)] max-[359px]:text-[29px]">
                 {isAdmin
                   ? "Resumen del campus"

@@ -107,7 +107,7 @@ const statusNames: Record<string, string> = {
   creada: "Próxima",
   activa: "En uso",
   finalizada: "Finalizada",
-  liberada: "Liberada (sin entrada)",
+  liberada: "Liberada (llegada no confirmada)",
   cancelada: "Cancelada",
   activo: "Activo",
   inactivo: "Inactivo",

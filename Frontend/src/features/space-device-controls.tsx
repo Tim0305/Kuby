@@ -18,6 +18,8 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
   const [color, setColor] = useState("#ffffff")
   const [brightness, setBrightness] = useState(70)
   const [curtain, setCurtain] = useState(1)
+  const [colorPublished, setColorPublished] = useState<boolean>()
+  const [levelsPublished, setLevelsPublished] = useState<boolean>()
   const loadStatus = useCallback(
     (signal: AbortSignal) => getDeviceStatus(space.id_espacio, signal),
     [space.id_espacio]
@@ -45,7 +47,7 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
               {connected
                 ? "Dispositivo conectado"
                 : device.data.configurado
-                  ? "Dispositivo configurado, sin conexión al broker"
+                  ? "Dispositivo configurado, pero desconectado"
                   : "Este cubículo no tiene un dispositivo configurado"}
             </p>
             <RefreshButton reload={device.reload} loading={device.loading} />
@@ -54,13 +56,18 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
         {connected && (
           <div className="space-y-5 rounded-(--surface-radius) border border-border bg-card p-4 sm:p-5">
             <p className="text-sm text-muted-foreground">
-              El dispositivo no informa sus valores actuales; estos controles envían los valores que elijas.
+              Estos controles no muestran los ajustes actuales del dispositivo.
             </p>
             <ActionForm
-              submit="Enviar color"
-              success="Color enviado al cubículo."
+              submit="Aplicar color"
+              success={
+                colorPublished === false
+                  ? "Color guardado; se aplicará cuando el dispositivo esté disponible."
+                  : "Color aplicado."
+              }
               action={async () => {
-                await updateDeviceRgb(space.id_espacio, color)
+                const result = await updateDeviceRgb(space.id_espacio, color)
+                setColorPublished(result.publicado)
               }}
             >
               <FormField label="Color RGB">
@@ -74,13 +81,18 @@ export function SpaceDeviceControls({ space }: { space: Espacio }) {
               </FormField>
             </ActionForm>
             <ActionForm
-              submit="Enviar brillo y cortina"
-              success="Brillo y posición de cortina enviados."
+              submit="Aplicar brillo y cortina"
+              success={
+                levelsPublished === false
+                  ? "Ajustes guardados; se aplicarán cuando el dispositivo esté disponible."
+                  : "Ajustes aplicados."
+              }
               action={async () => {
-                await updateDeviceLevels(space.id_espacio, {
+                const result = await updateDeviceLevels(space.id_espacio, {
                   luz: brightness,
                   cortina: curtain
                 })
+                setLevelsPublished(result.publicado)
               }}
             >
               <FormField label={`Brillo de la luz: ${brightness}%`}>

@@ -87,7 +87,7 @@ function SensorDetails({ spaceId }: { spaceId: number }) {
           <div>
             <CardTitle>Lecturas recientes</CardTitle>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Últimas 50 lecturas · Actualización cada minuto con la pestaña visible.
+              Hasta 50 lecturas · Se actualizan cada minuto.
             </p>
           </div>
           <div className="w-44">
@@ -205,7 +205,7 @@ export function Sensors({ spaces }: { spaces: Espacio[] }) {
     <Section
       id="sensors"
       title="Condiciones de los cubículos"
-      description="Últimas mediciones. No indican disponibilidad para reservar."
+      description="Últimas mediciones; no muestran disponibilidad para reservar."
       action={
         spaces.length > 0 && (
           <div className="w-full md:w-56">

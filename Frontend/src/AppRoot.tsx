@@ -78,7 +78,7 @@ export default function AppRoot() {
       <AuthShell>
         <Card>
           <CardHeader>
-            <CardTitle>No se pudo conectar</CardTitle>
+            <CardTitle>No pudimos cargar tu sesión</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p role="alert" className="text-sm">

@@ -259,12 +259,9 @@ export function Profile({
       <Section
         id="preferences"
         title="Mis preferencias"
-        description="La duración y el cubículo se usan al reservar; la luz no cambia un cubículo."
+        description="La duración y el cubículo se sugieren al reservar. La luz y la cortina se aplican durante tu reservación."
       >
         <Card>
-          <CardHeader className="border-b border-border pb-5">
-            <CardTitle>Preferencias de confort</CardTitle>
-          </CardHeader>
           <CardContent className="space-y-4">
             <RemoteState {...preferences} />
             {preferences.data && !editingPreferences ? (

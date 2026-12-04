@@ -62,7 +62,7 @@ function Navigation({
         { title: "Resumen", href: "#overview", icon: HouseIcon },
         { title: "Cubículos", href: "#spaces", icon: SquaresFourIcon },
         { title: "Reservaciones", href: "#reservations", icon: CalendarIcon },
-        { title: "Check-in", href: "#check-in-settings", icon: QrCodeIcon },
+        { title: "Horario de llegada", href: "#check-in-settings", icon: QrCodeIcon },
         { title: "Usuarios", href: "#users", icon: UsersIcon }
       ]
     : [
@@ -193,7 +193,6 @@ export function AppLayout({
             <span className="text-sm font-medium">
               {admin ? "Administración" : "Mi Kuby"}
             </span>
-            <span className="ml-auto hidden text-[13px] text-muted-foreground md:block">Cubículos del campus</span>
           </header>
           {logoutError && (
             <p

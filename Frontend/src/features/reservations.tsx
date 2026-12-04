@@ -198,7 +198,7 @@ export function CurrentReservation({
             <ReservationLighting reservation={resource.data} />
             {resource.data.estado_reservacion === "creada"
               ? <CheckInWindow settings={checkInSettings} />
-              : <p className="text-sm">Entrada registrada.{resource.data.check_in_en && <> <LocalTime value={resource.data.check_in_en} /></>}</p>}
+              : <p className="text-sm">Llegada registrada.{resource.data.check_in_en && <> <LocalTime value={resource.data.check_in_en} /></>}</p>}
           </>
         )}
         {resource.data === null && (
@@ -278,7 +278,7 @@ export function Reservations({
                   </TableCell>
                   <TableCell>
                     <Status value={reservation.estado_reservacion} />
-                    {reservation.check_in_en && <p className="mt-1 text-xs text-muted-foreground">Entrada: <LocalTime value={reservation.check_in_en} /></p>}
+                    {reservation.check_in_en && <p className="mt-1 text-xs text-muted-foreground">Llegada: <LocalTime value={reservation.check_in_en} /></p>}
                   </TableCell>
                   <TableCell>
                     <div className="flex justify-end gap-2">
@@ -296,7 +296,7 @@ export function Reservations({
                           className={buttonVariants({ size: "sm" })}
                           href={`/api/reservaciones/${reservation.id_reservacion}/check-in`}
                         >
-                          Confirmar reservación
+                          Confirmar llegada
                         </a>
                       )}
                       {canCancel(reservation.estado_reservacion) && (

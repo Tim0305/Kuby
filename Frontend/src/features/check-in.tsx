@@ -23,13 +23,13 @@ export default function CheckInPage({ user }: { user: Usuario }) {
         <CardTitle role="heading" aria-level={1} className="text-2xl tracking-tight">Confirma tu llegada</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
-        <p className="text-sm wrap-anywhere text-muted-foreground">Sesión de {user.nombre} {user.apellido}.</p>
+        <p className="text-sm wrap-anywhere text-muted-foreground">Sesión iniciada como {user.nombre} {user.apellido}.</p>
         <RemoteState {...resource} />
         {confirmed ? <div role="status" className="space-y-3 border-l-2 border-primary pl-4">
           <CheckCircleIcon aria-hidden="true" className="size-8 text-primary" />
           <p className="font-medium">Tu llegada quedó registrada.</p>
           {confirmed.check_in_en && <p className="text-sm"><LocalTime value={confirmed.check_in_en} /></p>}
-          <p className="text-sm text-muted-foreground">Puedes usar el cubículo durante el horario de tu reservación.</p>
+          <p className="text-sm text-muted-foreground">Puedes usar el cubículo hasta que termine tu reservación.</p>
         </div> : resource.data && <>
           <div>
             <h2 className="text-xl font-medium wrap-anywhere">{resource.data.espacio.nombre_espacio}</h2>
@@ -37,9 +37,9 @@ export default function CheckInPage({ user }: { user: Usuario }) {
           </div>
           <CheckInWindow settings={resource.data.configuracion} />
           {resource.data.espacio.estado_espacio !== "activo"
-            ? <p role="alert" className="text-sm text-destructive">El cubículo no está disponible para registrar entradas.</p>
+            ? <p role="alert" className="text-sm text-destructive">No puedes confirmar tu llegada en este cubículo porque no está disponible.</p>
             : <>
-              {!resource.data.reservaciones.length && <p role="status" className="text-sm">No tienes reservaciones vigentes o próximas para este cubículo. Revisa que hayas escaneado el código correcto.</p>}
+              {!resource.data.reservaciones.length && <p role="status" className="text-sm">No encontramos una reservación activa o próxima para este cubículo. Revisa que escaneaste el QR correcto.</p>}
               {resource.data.reservaciones.map((reservation) => <div key={reservation.id_reservacion} className="space-y-3 border-t pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-sm font-medium">Reservación #{reservation.id_reservacion}</h3>
@@ -47,7 +47,7 @@ export default function CheckInPage({ user }: { user: Usuario }) {
                 </div>
                 <p className="flex flex-col gap-1 text-sm"><LocalTime value={reservation.hora_inicio} /><LocalTime value={reservation.hora_fin} /></p>
                 {reservation.check_in_en || reservation.estado_reservacion === "activa"
-                  ? <p className="text-sm text-primary">La entrada ya fue registrada.{reservation.check_in_en && <> <LocalTime value={reservation.check_in_en} /></>}</p>
+                  ? <p className="text-sm text-primary">Tu llegada ya está registrada.{reservation.check_in_en && <> <LocalTime value={reservation.check_in_en} /></>}</p>
                   : reservation.estado_reservacion === "creada" && <Button onClick={() => setConfirming(reservation)}>Confirmar mi llegada</Button>}
               </div>)}
             </>}
@@ -55,7 +55,7 @@ export default function CheckInPage({ user }: { user: Usuario }) {
         </>}
         {confirming && <Modal
           title="Confirmar tu llegada"
-          description="Al confirmar, registrarás tu entrada para esta reservación."
+          description="Se registrará tu llegada para esta reservación."
           onClose={() => setConfirming(undefined)}
         >
           <ActionForm
