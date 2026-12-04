@@ -82,6 +82,10 @@ function resetFixture() {
       }
     ],
     deviceColors: { 1: "#FFFFFF", 2: "#FFFFFF" },
+    deviceLevels: {
+      1: { luz: 70, cortina: 45 },
+      2: { luz: 70, cortina: 45 }
+    },
     reservations: [
       "creada",
       "activa",
@@ -228,6 +232,16 @@ const api = createHttpServer(async (req, res) => {
       const id = fixture.spaces.length + 1
       fixture.spaces.push({ ...data, id_espacio: id, creado_en: stamp })
       return send({ id_espacio: id }, 201)
+    }
+    if (/^\/espacios\/\d+\/dispositivo\/niveles$/.test(route)) {
+      const id_espacio = Number(route.split("/")[2])
+      if (req.method === "PUT")
+        Object.assign(fixture.deviceLevels[id_espacio], data)
+      return send({
+        id_espacio,
+        ...fixture.deviceLevels[id_espacio],
+        publicado: true
+      })
     }
     if (/^\/espacios\/\d+\/dispositivo\/rgb$/.test(route)) {
       const id_espacio = Number(route.split("/")[2])
@@ -459,13 +473,17 @@ test(
 )
 
 test(
-  "reservation color control unlocks after check-in and saves the selected color",
+  "reservation lighting controls unlock after check-in and save color and brightness",
   { timeout: 60_000 },
   async () => {
     const { page, context, errors } = await openPage()
     try {
       let wheel = page.getByRole("group", { name: /Selector de color/ })
+      const brightnessSlider = page.getByRole("slider", {
+        name: "Brillo de la luz"
+      })
       await expect(wheel).toHaveAttribute("aria-disabled", "true")
+      await expect(brightnessSlider).toBeDisabled()
       await expect(
         page.getByRole("button", { name: "Guardar color", exact: true })
       ).toHaveCount(0)
@@ -475,6 +493,31 @@ test(
       wheel = page.getByRole("group", { name: /Selector de color/ })
       await expect(wheel).toHaveAttribute("aria-label", /#FFFFFF/)
       await expect(wheel).not.toHaveAttribute("aria-disabled", "true")
+      await expect(brightnessSlider).toHaveAttribute("aria-valuenow", "70")
+      const wheelBounds = await wheel.boundingBox()
+      const track = await page.locator('[data-slot="slider-track"]').boundingBox()
+      assert.ok(wheelBounds && track && track.width > 0 && track.height > 0)
+      assert.ok(track.y >= wheelBounds.y + wheelBounds.height)
+      await brightnessSlider.focus()
+      await page.keyboard.press("ArrowRight")
+      await expect(brightnessSlider).toHaveAttribute("aria-valuenow", "71")
+      await page
+        .getByRole("button", { name: "Guardar brillo", exact: true })
+        .click()
+      await expect(
+        page
+          .getByRole("status")
+          .filter({ hasText: "Brillo enviado al cubículo." })
+      ).toBeVisible()
+      assert.deepEqual(fixture.deviceLevels[1], { luz: 71, cortina: 45 })
+      assert.deepEqual(
+        requests.findLast(
+          (request) =>
+            request.route === "/espacios/1/dispositivo/niveles" &&
+            request.method === "PUT"
+        )?.data,
+        { luz: 71, cortina: 45 }
+      )
       await wheel.focus()
       await page.keyboard.press("ArrowUp")
       await expect(wheel).toHaveAttribute("aria-label", /#FFFAFA/)

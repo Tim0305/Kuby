@@ -412,6 +412,11 @@ export const getDeviceRgb = (id: number, signal?: AbortSignal) =>
     `/espacios/${id}/dispositivo/rgb`,
     { signal }
   )
+export const getDeviceLevels = (id: number, signal?: AbortSignal) =>
+  request<{ id_espacio: number; luz: number; cortina: number }>(
+    `/espacios/${id}/dispositivo/niveles`,
+    { signal }
+  )
 export const updateDeviceLevels = (
   id: number,
   data: { luz: number; cortina: number }

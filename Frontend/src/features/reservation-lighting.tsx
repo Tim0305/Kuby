@@ -2,9 +2,15 @@ import { useCallback, useRef, useState } from "react"
 import type { KeyboardEvent, PointerEvent } from "react"
 import { LightbulbIcon } from "@phosphor-icons/react"
 import type { Reservacion } from "@/lib/api"
-import { getDeviceRgb, updateDeviceRgb } from "@/lib/api"
+import {
+  getDeviceLevels,
+  getDeviceRgb,
+  updateDeviceLevels,
+  updateDeviceRgb
+} from "@/lib/api"
 import { useRemote } from "@/hooks/use-remote"
 import { ActionForm, RemoteState } from "@/features/shared"
+import { Slider } from "@/components/ui"
 import {
   adjustHueSaturation,
   hexToHueSaturation,
@@ -127,18 +133,27 @@ export function ReservationLighting({
 }) {
   const [selected, setSelected] = useState<HueSaturation | null>(null)
   const [published, setPublished] = useState<boolean>()
+  const [selectedBrightness, setSelectedBrightness] = useState<number | null>(null)
+  const [levelsPublished, setLevelsPublished] = useState<boolean>()
   const canChange = reservation.estado_reservacion === "activa"
   const loadColor = useCallback(
     (signal: AbortSignal) => getDeviceRgb(reservation.id_espacio, signal),
     [reservation.id_espacio]
   )
+  const loadLevels = useCallback(
+    (signal: AbortSignal) => getDeviceLevels(reservation.id_espacio, signal),
+    [reservation.id_espacio]
+  )
   const colorResource = useRemote(loadColor)
+  const levelsResource = useRemote(loadLevels)
+  const levels = levelsResource.data
   if (!["creada", "activa"].includes(reservation.estado_reservacion)) return null
   const saved = colorResource.data
     ? hexToHueSaturation(colorResource.data.color_hex)
     : null
   const value = selected ?? saved
   const hex = value ? hsvToHex(value.hue, value.saturation) : undefined
+  const brightness = selectedBrightness ?? levels?.luz
 
   return (
     <div className="mt-4 border-t border-visit-muted/25 pt-4">
@@ -153,12 +168,58 @@ export function ReservationLighting({
           </p>
         </div>
 
-        <div className="mt-5 grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-center">
-          <ColorWheel
-            value={value}
-            onValueChange={canChange ? setSelected : undefined}
-            disabled={!canChange || !colorResource.data}
-          />
+        <div className="mt-5 grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] sm:items-start">
+          <div className="min-w-0 space-y-5">
+            <ColorWheel
+              value={value}
+              onValueChange={canChange ? setSelected : undefined}
+              disabled={!canChange || !colorResource.data}
+            />
+            <div className="mx-auto w-full max-w-64 space-y-3">
+              <RemoteState {...levelsResource} />
+              {brightness !== undefined && (
+                <>
+                  <p className="text-sm font-medium">
+                    Brillo de la luz: {brightness}%
+                  </p>
+                  <Slider
+                    aria-label="Brillo de la luz"
+                    className="[&_[data-slot=slider-track]]:bg-visit-muted/35 [&_[data-slot=slider-range]]:bg-visit-accent [&_[data-slot=slider-thumb]]:size-4 [&_[data-slot=slider-thumb]]:rounded-full [&_[data-slot=slider-thumb]]:border-2 [&_[data-slot=slider-thumb]]:border-visit-accent"
+                    value={[brightness]}
+                    onValueChange={(value) =>
+                      setSelectedBrightness(
+                        typeof value === "number" ? value : value[0]
+                      )
+                    }
+                    min={0}
+                    max={100}
+                    disabled={!canChange || !levels}
+                  />
+                  {canChange && levels && (
+                    <ActionForm
+                      submit="Guardar brillo"
+                      successClassName="rounded-md border border-white/10 bg-white/5 px-3 py-2 text-visit-accent"
+                      success={
+                        levelsPublished === false
+                          ? "Brillo guardado; se aplicará cuando el dispositivo esté disponible."
+                          : "Brillo enviado al cubículo."
+                      }
+                      action={async () => {
+                        const result = await updateDeviceLevels(
+                          reservation.id_espacio,
+                          {
+                            luz: brightness,
+                            cortina: levels.cortina
+                          }
+                        )
+                        setLevelsPublished(result.publicado)
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </div>
+          </div>
           <div className="min-w-0 space-y-3">
             <div className="flex items-center gap-3">
               <span
@@ -178,6 +239,7 @@ export function ReservationLighting({
               ? colorResource.data && hex && (
                   <ActionForm
                     submit="Guardar color"
+                    successClassName="rounded-md border border-white/10 bg-white/5 px-3 py-2 text-visit-accent"
                     success={
                       published === false
                         ? "Color guardado; se aplicará cuando el dispositivo esté disponible."

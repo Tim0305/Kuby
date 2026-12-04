@@ -204,6 +204,7 @@ export function ActionForm({
   children,
   submit = "Guardar cambios",
   success,
+  successClassName = "text-primary",
   onDone,
   destructive = false,
   resetOnSuccess = false
@@ -212,6 +213,7 @@ export function ActionForm({
   children?: ReactNode
   submit?: string
   success?: string
+  successClassName?: string
   onDone?: () => void
   destructive?: boolean
   resetOnSuccess?: boolean
@@ -261,7 +263,7 @@ export function ActionForm({
           </FieldError>
         ))}
         {saved && success && (
-          <p role="status" className="text-sm text-primary">
+          <p role="status" className={`text-sm ${successClassName}`}>
             {success}
           </p>
         )}
