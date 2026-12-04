@@ -71,3 +71,16 @@ void setCurtainLevel(int percent)
 {
     moveCurtain(percent);
 }
+
+// -------------------- Temperatura --------------------
+
+void setTargetTemperature(int celsius)
+{
+    // "niveles" llega completo aunque solo cambie el RGB o la cortina:
+    // si la temperatura es la misma que la ultima, no se hace nada.
+    if (celsius == kuby.targetTemperature)
+        return;
+
+    kuby.targetTemperature = celsius;
+    Serial.printf("Modificando temperatura a %d C\n", celsius);
+}

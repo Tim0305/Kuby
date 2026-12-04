@@ -113,7 +113,7 @@ que corresponda, llamar
 
 - Topicos MQTT definitivos con el backend (`Backend/src/services/mqtt.ts`).
   Hoy coinciden `telemetria`, `auth/solicitud`, `auth/respuesta/<id>` y
-  `niveles` (`r g b brillo cortina`) y `estado`.
+  `niveles` (`r g b brillo cortina temperatura`) y `estado`.
 - El backend debe implementar `disponibilidad/solicitud` -> `disponibilidad/respuesta/<id>`
   (`"1 2 3"`, `denegado` o `error`) y `reservacion/solicitud` (`<id> <UID> <horas>`) ->
   `reservacion/respuesta/<id>` (`ok`/`denegado`/`error`).

@@ -14,5 +14,5 @@ constexpr char TOPIC_RESERVATION_REQUEST[] = "reservacion/solicitud"; // "<idSol
 constexpr char TOPIC_ACCESS_RESPONSE[] = "auth/respuesta/";             // + idSolicitud -> "true" / "false"
 constexpr char TOPIC_HOURS_RESPONSE[] = "disponibilidad/respuesta/";    // + idSolicitud -> "1 2 3" / "denegado"
 constexpr char TOPIC_RESERVATION_RESPONSE[] = "reservacion/respuesta/"; // + idSolicitud -> "ok" / "denegado"
-constexpr char TOPIC_LEVELS[] = "niveles";                              // "<r> <g> <b> <brillo> <cortina>", ej. "255 120 0 70 30"
+constexpr char TOPIC_LEVELS[] = "niveles";                              // "<r> <g> <b> <brillo> <cortina> <temperatura>", ej. "255 120 0 70 30 24"
 constexpr char TOPIC_STATUS[] = "estado";                               // "disponible" / "reservado" / "ocupado"

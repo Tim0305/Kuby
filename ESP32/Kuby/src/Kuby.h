@@ -26,6 +26,8 @@ struct Kuby
     int brightness = 0; // Brillo de la tira LED (0-100 %)
 
     int curtainLevel = 0; // Nivel de la cortina (0 % cerrada, 100 % abierta)
+
+    int targetTemperature = -1; // Ultima temperatura pedida por el backend en grados C (-1 = ninguna aun)
 };
 
 extern Kuby kuby;

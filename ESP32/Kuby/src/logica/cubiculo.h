@@ -25,3 +25,7 @@ void rejectUser(const char *reason, const char *screenMessage = nullptr); // Dos
 void setLightColor(int red, int green, int blue); // 0-255 cada canal
 void setLightBrightness(int percent);             // 0-100 %
 void setCurtainLevel(int percent);                // 0 % cerrada, 100 % abierta
+
+// Temperatura: no hay actuador de clima, solo se guarda el valor y se avisa
+// por serial cuando cambia respecto al ultimo recibido.
+void setTargetTemperature(int celsius);

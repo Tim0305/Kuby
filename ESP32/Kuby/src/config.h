@@ -38,7 +38,7 @@ constexpr long CURTAIN_FULL_STEPS = 5000;
 
 // Servo del seguro
 constexpr int LOCK_CLOSED_DEGREES = 0;
-constexpr int LOCK_OPEN_DEGREES = 180;
+constexpr int LOCK_OPEN_DEGREES = 90;
 // El servo se mueve con LEDC (sin ESP32Servo, que choca con FastLED).
 // Espera un pulso cada 20 ms (50 Hz); el ancho del pulso da el angulo.
 constexpr int SERVO_FREQUENCY = 50;                        // Hz

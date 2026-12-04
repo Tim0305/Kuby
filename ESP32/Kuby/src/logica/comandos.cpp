@@ -8,18 +8,19 @@ void executeCommand(const String &name, const String &value)
 {
     if (name == TOPIC_LEVELS)
     {
-        // "<r> <g> <b> <brillo> <cortina>"
-        int red, green, blue, brightness, curtain;
-        if (sscanf(value.c_str(), "%d %d %d %d %d",
-                   &red, &green, &blue, &brightness, &curtain) == 5)
+        // "<r> <g> <b> <brillo> <cortina> <temperatura>"
+        int red, green, blue, brightness, curtain, temperature;
+        if (sscanf(value.c_str(), "%d %d %d %d %d %d",
+                   &red, &green, &blue, &brightness, &curtain, &temperature) == 6)
         {
             setLightColor(red, green, blue);
             setLightBrightness(brightness); // Despues del color: el brillo recibido es el que queda
             setCurtainLevel(curtain);
+            setTargetTemperature(temperature);
         }
         else
         {
-            Serial.println("Niveles invalidos (se espera \"r g b brillo cortina\"): " + value);
+            Serial.println("Niveles invalidos (se espera \"r g b brillo cortina temperatura\"): " + value);
         }
     }
     else if (name == TOPIC_STATUS)
